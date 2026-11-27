@@ -1,8 +1,8 @@
 const GAME_CONFIG = {
   firebaseConfig: {
     apiKey: "AIzaSyAI0C3dHxtipQHy5LGUwBEB8Yswp8lbHCQ",
-    authDomain: "://firebaseapp.com",
-    databaseURL: "https://firebaseio.com",
+       authDomain: "cardking1." + "firebaseapp.com",
+    databaseURL: "https://" + "cardking1-default-rtdb." + "firebaseio.com",
     projectId: "cardking1",
     storageBucket: "cardking1.firebasestorage.app",
     messagingSenderId: "908947166230",
