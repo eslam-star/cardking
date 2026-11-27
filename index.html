@@ -7,32 +7,28 @@
   <title>Card War</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
+  <script src="https://gstatic.com"></script>
+  <script src="https://gstatic.com"></script>
+  <script src="https://gstatic.com"></script>
 </head>
 <body class="night-theme">
+  <button id="soundToggle" class="sound-btn">🔊</button>
 
-  <!-- شريط الصوت العلوي -->
-  <button id="soundToggle" class="sound-btn" title="تبديل الصوت">🔊</button>
-
-  <!-- 1. الشاشة الرئيسية -->
   <section id="screen-home" class="screen active">
     <div class="logo-box">
       <div class="logo-icon">⚔️👑⚔️</div>
       <h1>Card War</h1>
       <p>حرب البطاقات الاستراتيجية</p>
     </div>
-
     <div class="menu-card">
       <button id="btnCreateRoom" class="btn primary">إنشاء غرفة جديدة (Create Room)</button>
-      
       <div class="divider">أو</div>
-      
       <input type="tel" id="inputRoomCode" maxlength="6" placeholder="أدخل كود الغرفة (6 أرقام)" />
       <button id="btnJoinRoom" class="btn secondary">انضمام للغرفة (Join Room)</button>
-      <p id="homeError" class="error-msg"></p>
+      <p id="homeError" class="error-msg">جاري الاتصال بالخادم...</p>
     </div>
   </section>
 
-  <!-- 2. غرفة الانتظار -->
   <section id="screen-lobby" class="screen">
     <h2>غرفة الانتظار</h2>
     <div class="room-code-display">
@@ -40,7 +36,6 @@
       <strong id="displayRoomCode">------</strong>
       <button id="btnCopyCode" class="btn-small">نسخ</button>
     </div>
-
     <div class="players-status">
       <div class="player-box">
         <span>أنت (<span id="myRoleLabel">اللاعب 1</span>)</span>
@@ -51,53 +46,43 @@
         <span id="oppConnBadge" class="badge offline">في انتظار الانضمام...</span>
       </div>
     </div>
-
     <p id="lobbyHint" class="hint-text">شارك الكود مع أخيك ليتمكن من الانضمام...</p>
     <button id="btnStartMatch" class="btn primary" disabled>بدء المباراة</button>
   </section>
 
-  <!-- 3. ساحة المعركة -->
   <section id="screen-game" class="screen">
-    <!-- معلومات الخصم -->
     <div class="top-bar">
       <div class="player-info">
         <span id="gameOppStatus" class="dot online"></span>
         <span>الخصم</span>
       </div>
       <div class="round-info">
-        <span id="phaseBadge" class="phase-tag">🌙 مرحلة الليل</span>
-        <span id="roundCounter">الجولة 1 / 5</span>
+        <span id="phaseBadge" class="phase-tag">Night</span>
+        <span id="roundCounter">1 / 5</span>
       </div>
       <div class="attacks-left">
         <span>هجماتك: <strong id="myAttacksLeft">5</strong></span>
       </div>
     </div>
-
-    <!-- ساحة بطاقات الخصم (8 خانات) -->
     <div class="board-section opponent-board">
       <div id="oppGrid" class="cards-grid"></div>
     </div>
-
-    <!-- شريط التحكم المركزي -->
     <div class="center-bar">
-      <div id="turnBanner" class="turn-banner">رتب بطاقاتك لمرحلة الليل</div>
+      <div id="turnBanner" class="turn-banner">رتب بطاقاتك</div>
       <div id="nightControls" class="controls-row">
         <span id="timerDisplay" class="timer">60s</span>
         <button id="btnReady" class="btn success">جاهز (Ready)</button>
         <span id="oppReadyStatus" class="ready-tag">الخصم: يفكر...</span>
       </div>
       <div id="dayControls" class="controls-row hidden">
-        <button id="btnUseSpy" class="btn spy-btn">🕵️ استخدام الجاسوس</button>
+        <button id="btnUseSpy" class="btn spy-btn">🕵️ الجاسوس</button>
       </div>
     </div>
-
-    <!-- ساحة بطاقاتك (8 خانات) -->
     <div class="board-section my-board">
       <div id="myGrid" class="cards-grid"></div>
     </div>
   </section>
 
-  <!-- 4. شاشة نهاية المباراة -->
   <section id="screen-gameover" class="screen">
     <div class="result-card">
       <div id="resultIcon" class="result-icon">🏆</div>
@@ -107,6 +92,6 @@
     </div>
   </section>
 
-  <script type="module" src="app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
