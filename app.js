@@ -13,7 +13,7 @@ const GAME_CONFIG = {
   MAX_NIGHT_MOVES: 4,
   NIGHT_DURATION_SECONDS: 60,
   CARDS: {
-    king:     { name: "الملك",   icon: "👑", hp: 500, dmg: 100, range: "all" },
+    king:     { name: "الملك",   icon: "👑", hp: 500, dmg: 50, range: "all" },
     minister: { name: "الوزير",  icon: "🛡️", hp: 400, dmg: 50,  range: "all" },
     spy:      { name: "الجاسوس", icon: "🕵️", hp: 200, dmg: 50,  range: "all" },
     soldier:  { name: "جندي",    icon: "⚔️", hp: 300, dmg: 100, range: "column" },
@@ -432,8 +432,7 @@ function renderGameBoard() {
       cardEl.innerHTML = '<div class="card-icon">' + info.icon + '</div><div class="card-name">' + info.name + '</div><div class="card-stats">❤️' + slotData.hp + '</div><div class="hp-bar-bg"><div class="hp-bar-fill" style="width:' + hpPct + '%"></div></div>';
     } else {
       cardEl.classList.add("back");
-      const hpPct = Math.max(0, (slotData.hp / slotData.maxHp) * 100);
-      cardEl.innerHTML = '<div style="font-size:20px; opacity:0.7;">❓</div><div class="card-stats">❤️' + slotData.hp + '</div><div class="hp-bar-bg"><div class="hp-bar-fill" style="width:' + hpPct + '%"></div></div>';
+            cardEl.innerHTML = "";
     }
 
     if (!isNight && isMyTurn && slotData.alive) {
