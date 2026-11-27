@@ -298,9 +298,9 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   }
 
   if (range === "front") {
-    const frontAlive =.filter(i => oppSlots[i] && oppSlots[i].alive);
+    const frontAlive = new Array(4, 5, 6, 7).filter(i => oppSlots[i] && oppSlots[i].alive);
     if (frontAlive.length > 0) return frontAlive;
-    return.filter(i => oppSlots[i] && oppSlots[i].alive);
+    return new Array(0, 1, 2, 3).filter(i => oppSlots[i] && oppSlots[i].alive);
   }
 
   if (range === "column") {
