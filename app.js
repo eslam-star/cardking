@@ -290,7 +290,7 @@ function updateConnectionUI() {
   document.getElementById("gameOppStatus").className = "dot " + (oppConnected ? "online" : "offline");
 }
 function getValidTargetsForCard(attackerIdx, attackerCard) {
-  const oppSlots = publicData[oppRole + "Slots"] || [];
+  const oppSlots = publicData[oppRole + "Slots"] || new Array();
   const range = GAME_CONFIG.CARDS[attackerCard.type].range;
 
   if (range === "all") {
@@ -298,21 +298,24 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   }
 
   if (range === "front") {
-    const frontAlive = new Array(4, 5, 6, 7).filter(i => oppSlots[i] && oppSlots[i].alive);
+    const frontIndices = new Array(0, 1, 2, 3);
+    const backIndices = new Array(4, 5, 6, 7);
+    const frontAlive = frontIndices.filter(i => oppSlots[i] && oppSlots[i].alive);
     if (frontAlive.length > 0) return frontAlive;
-    return new Array(0, 1, 2, 3).filter(i => oppSlots[i] && oppSlots[i].alive);
+    return backIndices.filter(i => oppSlots[i] && oppSlots[i].alive);
   }
 
   if (range === "column") {
     const col = attackerIdx % 4;
-    const oppFrontIdx = col + 4;
-    const oppBackIdx = col;
-    if (oppSlots[oppFrontIdx] && oppSlots[oppFrontIdx].alive) return [oppFrontIdx];
-    if (oppSlots[oppBackIdx] && oppSlots[oppBackIdx].alive) return [oppBackIdx];
-    return [];
+    const oppFrontIdx = col;
+    const oppBackIdx = col + 4;
+    if (oppSlots[oppFrontIdx] && oppSlots[oppFrontIdx].alive) return new Array(oppFrontIdx);
+    if (oppSlots[oppBackIdx] && oppSlots[oppBackIdx].alive) return new Array(oppBackIdx);
+    return new Array();
   }
-  return [];
+  return new Array();
 }
+
 
 function handlePhaseAndTimer() {
   const isNight = publicData.phase === "night";
@@ -416,7 +419,10 @@ function renderGameBoard() {
     validTargets = getValidTargetsForCard(selectedSlot, myPrivateCards[selectedSlot]);
   }
 
-  oppPublicSlots.forEach((slotData, idx) => {
+  const oppDisplayOrder = new Array(4, 5, 6, 7, 0, 1, 2, 3);
+  oppDisplayOrder.forEach((idx) => {
+    const slotData = oppPublicSlots[idx];
+    if (!slotData) return;
     const cardEl = document.createElement("div");
     cardEl.className = "card-slot";
     if (!slotData.alive) cardEl.classList.add("dead");
