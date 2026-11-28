@@ -30,6 +30,14 @@ firebase.initializeApp(GAME_CONFIG.firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.database();
 
+const ACHIEVEMENTS_DEF = new Array(
+  { id: "first_blood",  icon: "🩸", title: "أول انتصار",     desc: "تحقيق أول فوز في ساحة المعركة" },
+  { id: "king_sniper",  icon: "🎯", title: "قناص الملوك",    desc: "الفوز بالمباراة قبل نهاية الجولة الثانية" },
+  { id: "last_survivor",icon: "⚡", title: "الناجي الأخير",  desc: "الفوز في الجولة الحاسمة (الموت المفاجئ)" },
+  { id: "master_spy",   icon: "🕵️", title: "المخادع الماكر", desc: "استخدام الجاسوس وكشف ملك الخصم بنجاح" },
+  { id: "shadow_slayer",icon: "🤖", title: "قاهر الظلال",    desc: "هزيمة ملك الظل (الذكاء الاصطناعي)" }
+);
+
 const ENDGAME_MESSAGES = {
   win: new Array(
     "سقط ملك الخصم تحت أقدام جيشك! المجد لعرشك الجديد.",
@@ -70,8 +78,8 @@ const GAME_TIPS = new Array(
   "تتغير رتبتك تلقائياً حسب نسبة فوزك من الملك المجنون (أقل من 10%) وحتى ملك الممالك السبع (فوق 90%)!",
   "الجاسوس يمكن استخدامه لمرة واحدة فقط طوال الجيم، ويكشف بطاقة واحدة لجولة واحدة فقط... استخدمه بحكمة!",
   "الجندي يهاجم الورقة المقابلة له في نفس العمود فقط، بينما الحصان يهاجم الصف الأمامي، والفيل والوزير يهاجمان أي مكان!",
-  "إذا صمد ملكك طوال الجولة (5 هجمات لكل طرف) دون أن يموت، يستعيد +100 نقطة صحة تلقائياً!",
-  "اضغط على اسم خصمك أثناء المعركة لفتح ملفه الشخصي ورؤية رتبته وسمعته وإنجازاته!",
+  "إذا صمد ملكك طوال الجولة (5 هجمات لكل طرف) دون أن يموت، يستعيد +100 نقطة صحة تلقائياً في سريّة تامة!",
+  "اضغط على اسم خصمك أثناء المعركة لفتح ملفه الشخصي ورؤية رتبته وسمعته وأوسمته!",
   "سمعتك تتحدد بناءً على نسبة هزائمك إلى انسحاباتك... الهروب المتكرر يمنحك لقب القائد الهارب!"
 );
 
@@ -88,7 +96,7 @@ function rotateGameTip() {
 }
 setInterval(rotateGameTip, 6000);
 
-const PROFILE_STORAGE_KEY = "cardwar_player_profile_v2";
+const PROFILE_STORAGE_KEY = "cardwar_player_profile_v3";
 let playerProfile = null;
 
 function loadProfile() {
@@ -97,6 +105,7 @@ function loadProfile() {
     if (raw) {
       playerProfile = JSON.parse(raw);
       if (typeof playerProfile.surrenders !== "number") playerProfile.surrenders = 0;
+      if (!Array.isArray(playerProfile.achievements)) playerProfile.achievements = new Array();
     }
   } catch (e) {}
 }
@@ -104,6 +113,38 @@ function loadProfile() {
 function saveProfileData() {
   localStorage.setItem(PROFILE_STORAGE_KEY, JSON.stringify(playerProfile));
   renderProfileBanner();
+}
+
+function unlockAchievement(achId) {
+  if (!playerProfile) return;
+  if (!Array.isArray(playerProfile.achievements)) playerProfile.achievements = new Array();
+  if (playerProfile.achievements.includes(achId)) return;
+
+  playerProfile.achievements.push(achId);
+  saveProfileData();
+  const def = ACHIEVEMENTS_DEF.find(a => a.id === achId);
+  if (def) {
+    const toast = document.getElementById("achievementToast");
+    document.getElementById("toastAchName").textContent = def.icon + " " + def.title;
+    toast.classList.remove("hidden");
+    playTone(784, "triangle", 0.35);
+    setTimeout(() => toast.classList.add("hidden"), 3500);
+  }
+}
+
+function renderAchievementsStrip(containerId, unlockedIds) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  el.innerHTML = "";
+  const list = Array.isArray(unlockedIds) ? unlockedIds : new Array();
+  ACHIEVEMENTS_DEF.forEach(a => {
+    const unlocked = list.includes(a.id);
+    const span = document.createElement("span");
+    span.className = "ach-badge" + (unlocked ? "" : " locked");
+    span.title = a.desc;
+    span.textContent = a.icon + " " + a.title;
+    el.appendChild(span);
+  });
 }
 
 function getGotRank(profile) {
@@ -184,6 +225,7 @@ function renderProfileBanner() {
   document.getElementById("profLosses").textContent = playerProfile.losses || 0;
   document.getElementById("profSurrenders").textContent = playerProfile.surrenders || 0;
   document.getElementById("profWinRate").textContent = rate + "%";
+  renderAchievementsStrip("homeAchievementsStrip", playerProfile.achievements);
 }
 
 function showScreen(name) {
@@ -214,7 +256,7 @@ document.getElementById("btnSaveProfile").onclick = function() {
   if (!nameVal) { errEl.textContent = "يرجى كتابة اسمك أولاً."; return; }
   errEl.textContent = "";
   if (!playerProfile) {
-    playerProfile = { name: nameVal, gender: genderEl.value, wins: 0, losses: 0, draws: 0, surrenders: 0 };
+    playerProfile = { name: nameVal, gender: genderEl.value, wins: 0, losses: 0, draws: 0, surrenders: 0, achievements: new Array() };
   } else {
     playerProfile.name = nameVal;
     playerProfile.gender = genderEl.value;
@@ -255,6 +297,7 @@ document.getElementById("btnConfirmReset").onclick = function() {
   playerProfile.losses = 0;
   playerProfile.draws = 0;
   playerProfile.surrenders = 0;
+  playerProfile.achievements = new Array();
   saveProfileData();
   document.getElementById("resetModal").classList.add("hidden");
 };
@@ -295,6 +338,9 @@ document.getElementById("soundToggle").onclick = function() {
 };
 
 let currentUser = null;
+let isSoloBotMode = false;
+let botPrivateDeck = null;
+let botTimeoutHandle = null;
 let roomCode = null;
 let myRole = null;
 let viewedOppRole = null;
@@ -314,6 +360,7 @@ let matchStatRecorded = false;
 let hasSurrenderedThisMatch = false;
 let lastMatchResultForMe = "draw";
 let lastProcessedHitId = null;
+let lastProcessedEmoteId = null;
 
 auth.signInAnonymously().catch(err => {
   document.getElementById("homeError").textContent = "خطأ اتصال: " + err.message;
@@ -325,12 +372,11 @@ auth.onAuthStateChanged(user => {
     document.getElementById("homeError").textContent = "";
   }
 });
-
 function buildMyPlayerMeta(connectedState, rematchState) {
   const total = (playerProfile.wins || 0) + (playerProfile.losses || 0) + (playerProfile.draws || 0);
   const rep = getReputationInfo(playerProfile);
   return {
-    uid: currentUser.uid,
+    uid: currentUser ? currentUser.uid : "local",
     name: playerProfile.name,
     rank: getGotRank(playerProfile),
     repTitle: rep.title,
@@ -339,6 +385,7 @@ function buildMyPlayerMeta(connectedState, rematchState) {
     wins: playerProfile.wins || 0,
     losses: playerProfile.losses || 0,
     surrenders: playerProfile.surrenders || 0,
+    achievements: playerProfile.achievements || new Array(),
     connected: connectedState,
     rematchStatus: rematchState
   };
@@ -354,6 +401,7 @@ function openInspectModal(playerObj) {
   document.getElementById("inspectWins").textContent = playerObj.wins ?? 0;
   document.getElementById("inspectLosses").textContent = playerObj.losses ?? 0;
   document.getElementById("inspectSurrenders").textContent = playerObj.surrenders ?? 0;
+  renderAchievementsStrip("inspectAchievementsList", playerObj.achievements);
   document.getElementById("inspectProfileModal").classList.remove("hidden");
 }
 
@@ -406,7 +454,188 @@ function getNextActiveRole(currentTurnRole) {
   }
   return currentTurnRole;
 }
+
+document.getElementById("btnPlaySoloBot").onclick = function() {
+  isSoloBotMode = true;
+  roomCode = "SOLO_BOT";
+  myRole = "p1";
+  viewedOppRole = "p2";
+  spyReveals = {};
+  previousTurn = null;
+  previousPhase = null;
+  matchStatRecorded = false;
+  hasSurrenderedThisMatch = false;
+  lastProcessedHitId = null;
+
+  myPrivateCards = generateDeck();
+  botPrivateDeck = generateDeck();
+
+  metaData = {
+    maxPlayers: 2,
+    gameMode: "ffa",
+    status: "playing",
+    players: {
+      p1: buildMyPlayerMeta(true, "none"),
+      p2: {
+        name: "ملك الظل 🤖",
+        rank: "سيد الذكاء الاصطناعي 🧠",
+        repTitle: "خصم لا يرحم ⚔️",
+        repDesc: "كيان رقمي ذكي يحلل تحركاتك ويستهدف نقاط ضعفك في كل جولة.",
+        wars: 999, wins: 750, losses: 249, surrenders: 0,
+        achievements: new Array("king_sniper", "last_survivor", "master_spy"),
+        connected: true,
+        rematchStatus: "ready"
+      }
+    }
+  };
+
+  publicData = {
+    phase: "day",
+    round: 1,
+    turn: Math.random() < 0.5 ? "p1" : "p2",
+    nightEndTime: 0,
+    ready: { p1: false, p2: false },
+    nightMoved: { p1: new Array(), p2: new Array() },
+    attacksLeft: { p1: GAME_CONFIG.ATTACKS_PER_ROUND, p2: GAME_CONFIG.ATTACKS_PER_ROUND },
+    spyUsed: { p1: false, p2: false },
+    spiedTarget: { p1: -1, p2: -1 },
+    suddenChoice: { p1: -1, p2: -1 },
+    eliminated: { p1: false, p2: false },
+    slots: {
+      p1: myPrivateCards.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true, deadType: null })),
+      p2: botPrivateDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true, deadType: null }))
+    },
+    lastEventMsg: "",
+    winner: null,
+    winReason: ""
+  };
+
+  showScreen("game");
+  syncSoloState();
+};
+function syncSoloState() {
+  if (hasSurrenderedThisMatch) return;
+  if (publicData.winner) { showGameOver(); return; }
+
+  renderOpponentsTabs();
+  handlePhaseAndTimer();
+  renderGameBoard();
+
+  if (publicData.lastHit && publicData.lastHit.id !== lastProcessedHitId) {
+    lastProcessedHitId = publicData.lastHit.id;
+    const hit = publicData.lastHit;
+    setTimeout(() => {
+      if (hit.targetRole === myRole) {
+        triggerHitAnimationOnCard("myGrid", hit.targetIdx, hit.dmg, hit.killed);
+        playTone(130, "sawtooth", 0.25);
+      } else {
+        triggerHitAnimationOnCard("oppGrid", hit.targetIdx, hit.dmg, hit.killed);
+      }
+    }, 60);
+  }
+
+  clearTimeout(botTimeoutHandle);
+  if (publicData.phase === "day" && publicData.turn === "p2" && !publicData.winner) {
+    botTimeoutHandle = setTimeout(executeBotTurn, 1100);
+  } else if (publicData.phase === "night" && !publicData.ready.p2) {
+    botTimeoutHandle = setTimeout(() => {
+      const aliveIdxs = botPrivateDeck.map((c, i) => c.alive ? i : -1).filter(i => i !== -1);
+      if (aliveIdxs.length >= 2) {
+        const a = aliveIdxs, b = aliveIdxs[aliveIdxs.length - 1];
+        [botPrivateDeck[a], botPrivateDeck[b]] = [botPrivateDeck[b], botPrivateDeck[a]];
+        publicData.slots.p2 = botPrivateDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+      }
+      publicData.ready.p2 = true;
+      if (publicData.ready.p1) switchToDayPhase();
+      else syncSoloState();
+    }, 1500);
+  }
+}
+
+function executeBotTurn() {
+  if (!isSoloBotMode || publicData.turn !== "p2" || publicData.winner) return;
+  const aliveBotCards = botPrivateDeck.map((c, idx) => ({ card: c, idx })).filter(x => x.card.alive);
+  if (aliveBotCards.length === 0) return;
+
+  let chosenMove = null;
+  for (const item of aliveBotCards) {
+    const range = GAME_CONFIG.CARDS[item.card.type].range;
+    let targets = new Array();
+    if (range === "all") targets = myPrivateCards.map((c, i) => c.alive ? i : -1).filter(i => i !== -1);
+    else if (range === "front") {
+      const f = new Array(0, 1, 2, 3).filter(i => myPrivateCards[i].alive);
+      targets = f.length > 0 ? f : new Array(4, 5, 6, 7).filter(i => myPrivateCards[i].alive);
+    } else if (range === "column") {
+      const col = item.idx % 4;
+      const oppFront = 3 - col, oppBack = 7 - col;
+      if (myPrivateCards[oppFront].alive) targets = Array.of(oppFront);
+      else if (myPrivateCards[oppBack].alive) targets = Array.of(oppBack);
+    }
+    if (targets.length > 0) {
+      targets.sort((a, b) => myPrivateCards[a].hp - myPrivateCards[b].hp);
+      chosenMove = { attackerIdx: item.idx, attacker: item.card, targetIdx: targets };
+      break;
+    }
+  }
+
+  if (chosenMove) {
+    const target = myPrivateCards[chosenMove.targetIdx];
+    target.hp = Math.max(0, target.hp - chosenMove.attacker.dmg);
+    let killed = false;
+    let msg = "";
+    if (target.hp === 0) {
+      target.alive = false;
+      killed = true;
+      msg = "ملك الظل دمر: " + GAME_CONFIG.CARDS[target.type].name;
+      if (target.type === "king") {
+        publicData.eliminated.p1 = true;
+        publicData.winner = "p2";
+      }
+    }
+    publicData.slots.p1 = myPrivateCards.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+    publicData.attacksLeft.p2 = Math.max(0, publicData.attacksLeft.p2 - 1);
+    publicData.lastEventMsg = msg;
+    publicData.lastHit = {
+      id: Date.now() + "_" + Math.random(),
+      targetRole: "p1",
+      targetIdx: chosenMove.targetIdx,
+      dmg: chosenMove.attacker.dmg,
+      killed: killed
+    };
+  } else {
+    publicData.attacksLeft.p2 = Math.max(0, publicData.attacksLeft.p2 - 1);
+  }
+
+  if (!publicData.winner) {
+    const roundEnded = checkIfRoundEnded(publicData);
+    advanceTurnOrRound(publicData);
+    if (roundEnded) {
+      spyReveals = {};
+      healKingsSolo();
+    }
+  }
+  syncSoloState();
+}
+
+function healKingsSolo() {
+  let myKingHealedSlot = -1;
+  myPrivateCards.forEach((c, i) => {
+    if (c.type === "king" && c.alive && c.hp < 500) {
+      c.hp = Math.min(500, c.hp + 100);
+      myKingHealedSlot = i;
+    }
+  });
+  botPrivateDeck.forEach(c => {
+    if (c.type === "king" && c.alive && c.hp < 500) c.hp = Math.min(500, c.hp + 100);
+  });
+  publicData.slots.p1 = myPrivateCards.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+  publicData.slots.p2 = botPrivateDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+  if (myKingHealedSlot !== -1) {
+    setTimeout(() => triggerHealAnimationOnMyKing(myKingHealedSlot), 150);
+  }
+}
 document.getElementById("btnCreateRoom").onclick = async function() {
+  isSoloBotMode = false;
   const errEl = document.getElementById("homeError");
   if (!currentUser) { errEl.textContent = "جاري الاتصال بالخادم، انتظر ثانية..."; return; }
   try {
@@ -464,6 +693,7 @@ document.getElementById("btnCreateRoom").onclick = async function() {
 };
 
 document.getElementById("btnJoinRoom").onclick = async function() {
+  isSoloBotMode = false;
   const errEl = document.getElementById("homeError");
   if (!currentUser) { errEl.textContent = "جاري الاتصال بالخادم..."; return; }
   const code = document.getElementById("inputRoomCode").value.trim();
@@ -522,6 +752,7 @@ document.getElementById("btnJoinRoom").onclick = async function() {
 };
 
 function setupPresence() {
+  if (isSoloBotMode) return;
   const connRef = db.ref("rooms/" + roomCode + "/meta/players/" + myRole + "/connected");
   db.ref(".info/connected").on("value", snap => {
     if (snap.val() === true) {
@@ -538,7 +769,7 @@ document.getElementById("btnCopyCode").onclick = function() {
 };
 
 async function leaveRoomToHome(markDeclined) {
-  if (roomCode && myRole) {
+  if (!isSoloBotMode && roomCode && myRole) {
     try {
       await db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update({
         connected: false,
@@ -552,22 +783,23 @@ async function leaveRoomToHome(markDeclined) {
 document.getElementById("btnLeaveLobby").onclick = () => leaveRoomToHome(false);
 document.getElementById("btnBackHomeFromSurrender").onclick = () => leaveRoomToHome(true);
 document.getElementById("btnBackHomeFromOver").onclick = function() {
-  const oppInfo = metaData?.players?.[viewedOppRole];
-  const oppName = oppInfo ? (oppInfo.rank + " " + oppInfo.name) : "خصمك";
-  const refuseMsgs = new Array(
-    "رفضت تحدي " + oppName + " وعدت إلى قلعتك لتعيد ترتيب صفوفك!",
-    "قررت الانسحاب بكرامة من الساحة وترك " + oppName + " ينتظر في الفراغ!",
-    "أغلقت أبواب مملكتك في وجه " + oppName + " وعدت للقائمة الرئيسية."
-  );
-  alert(pickRandomMsg(refuseMsgs));
+  if (!isSoloBotMode) {
+    const oppInfo = metaData?.players?.[viewedOppRole];
+    const oppName = oppInfo ? (oppInfo.rank + " " + oppInfo.name) : "خصمك";
+    const refuseMsgs = new Array(
+      "رفضت تحدي " + oppName + " وعدت إلى قلعتك لتعيد ترتيب صفوفك!",
+      "قررت الانسحاب بكرامة من الساحة وترك " + oppName + " ينتظر في الفراغ!",
+      "أغلقت أبواب مملكتك في وجه " + oppName + " وعدت للقائمة الرئيسية."
+    );
+    alert(pickRandomMsg(refuseMsgs));
+  }
   leaveRoomToHome(true);
 };
 
 document.getElementById("btnStartMatch").onclick = async function() {
   if (myRole !== "p1") return;
   const roles = getAllRolesInRoom();
-  const attacksInit = {};
-  const readyInit = {};
+  const attacksInit = {}, readyInit = {};
   roles.forEach(r => { attacksInit[r] = GAME_CONFIG.ATTACKS_PER_ROUND; readyInit[r] = false; });
 
   await db.ref("rooms/" + roomCode + "/meta").update({ status: "playing" });
@@ -580,7 +812,6 @@ document.getElementById("btnStartMatch").onclick = async function() {
     lastEventMsg: ""
   });
 };
-
 function listenToRoom() {
   if (listenersAttached) return;
   listenersAttached = true;
@@ -596,14 +827,10 @@ function listenToRoom() {
     const activeConnectedRoles = roles.filter(r => players[r] && players[r].connected && players[r].rematchStatus !== "left");
     const allWantRematch = activeConnectedRoles.length >= 2 && activeConnectedRoles.every(r => players[r].rematchStatus === "ready");
 
-    if (allWantRematch && myRole === "p1" && publicData?.winner) {
-      resetRoomForNewMatch();
-    }
+    if (allWantRematch && myRole === "p1" && publicData?.winner) resetRoomForNewMatch();
 
     if (metaData.status === "playing" && !publicData?.winner && !hasSurrenderedThisMatch) {
-      if (!document.getElementById("screen-game").classList.contains("active")) {
-        showScreen("game");
-      }
+      if (!document.getElementById("screen-game").classList.contains("active")) showScreen("game");
     }
   });
 
@@ -625,9 +852,7 @@ function listenToRoom() {
     if (publicData.winner) { showGameOver(); return; }
 
     if (publicData.phase === "day" && publicData.turn === myRole) {
-      if (previousTurn !== myRole || previousPhase === "night") {
-        playMyTurnSound();
-      }
+      if (previousTurn !== myRole || previousPhase === "night") playMyTurnSound();
     }
     previousTurn = publicData.turn;
     previousPhase = publicData.phase;
@@ -635,21 +860,54 @@ function listenToRoom() {
     renderOpponentsTabs();
     handlePhaseAndTimer();
     renderGameBoard();
-        if (publicData.lastHit && publicData.lastHit.id !== lastProcessedHitId) {
+
+    if (publicData.lastHit && publicData.lastHit.id !== lastProcessedHitId) {
       lastProcessedHitId = publicData.lastHit.id;
       const hit = publicData.lastHit;
       setTimeout(() => {
         if (hit.targetRole === myRole) {
-          triggerHitAnimationOnCard("myGrid", hit.targetIdx, hit.dmg);
+          triggerHitAnimationOnCard("myGrid", hit.targetIdx, hit.dmg, hit.killed);
           playTone(130, "sawtooth", 0.25);
         } else if (hit.targetRole === viewedOppRole) {
-          triggerHitAnimationOnCard("oppGrid", hit.targetIdx, hit.dmg);
+          triggerHitAnimationOnCard("oppGrid", hit.targetIdx, hit.dmg, hit.killed);
         }
       }, 60);
     }
 
+    if (publicData.lastEmote && publicData.lastEmote.id !== lastProcessedEmoteId) {
+      lastProcessedEmoteId = publicData.lastEmote.id;
+      const em = publicData.lastEmote;
+      if (em.senderRole !== myRole) showIncomingEmote(em.senderName + ": " + em.text);
+    }
   });
 }
+
+function showIncomingEmote(fullText) {
+  const bubble = document.getElementById("incomingEmoteBubble");
+  if (!bubble) return;
+  bubble.textContent = fullText;
+  bubble.classList.remove("hidden");
+  playTone(700, "sine", 0.12);
+  setTimeout(() => bubble.classList.add("hidden"), 3000);
+}
+
+document.querySelectorAll(".emote-btn").forEach(btn => {
+  btn.onclick = async function() {
+    const txt = this.getAttribute("data-emote");
+    if (!txt) return;
+    showIncomingEmote("أنت: " + txt);
+    if (!isSoloBotMode && roomCode && myRole) {
+      await db.ref("rooms/" + roomCode + "/public/lastEmote").set({
+        id: Date.now() + "_" + Math.random(),
+        senderRole: myRole,
+        senderName: playerProfile.name,
+        text: txt
+      });
+    } else if (isSoloBotMode) {
+      setTimeout(() => showIncomingEmote("ملك الظل 🤖: لن ينقذك الكلام في الميدان! ⚔️"), 900);
+    }
+  };
+});
 
 function updateLobbyUI() {
   document.getElementById("displayRoomCode").textContent = roomCode;
@@ -719,11 +977,7 @@ function renderOpponentsTabs() {
     const btn = document.createElement("button");
     btn.className = "opp-tab-btn" + (viewedOppRole === r ? " active" : "") + (isAlly ? " ally" : "") + (deadPlayer ? " eliminated" : "");
     btn.textContent = (p ? p.name : r) + (isAlly ? " (حليفك)" : (deadPlayer ? " (خرج)" : ""));
-    btn.onclick = () => {
-      viewedOppRole = r;
-      renderOpponentsTabs();
-      renderGameBoard();
-    };
+    btn.onclick = () => { viewedOppRole = r; renderOpponentsTabs(); renderGameBoard(); };
     tabsEl.appendChild(btn);
   });
 
@@ -736,9 +990,7 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   const oppSlots = (publicData.slots && publicData.slots[viewedOppRole]) ? publicData.slots[viewedOppRole] : new Array();
   const range = GAME_CONFIG.CARDS[attackerCard.type].range;
 
-  if (range === "all") {
-    return oppSlots.map((s, i) => (s && s.alive) ? i : -1).filter(i => i !== -1);
-  }
+  if (range === "all") return oppSlots.map((s, i) => (s && s.alive) ? i : -1).filter(i => i !== -1);
   if (range === "front") {
     const frontIndices = new Array(0, 1, 2, 3);
     const backIndices = new Array(4, 5, 6, 7);
@@ -757,7 +1009,6 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   }
   return new Array();
 }
-
 function handlePhaseAndTimer() {
   const isNight = publicData.phase === "night";
   const isSudden = publicData.phase === "sudden_death";
@@ -854,10 +1105,19 @@ function handlePhaseAndTimer() {
 async function switchToDayPhase() {
   selectedSlot = null;
   const roles = getAllRolesInRoom();
-  const readyInit = {};
-  const movedInit = {};
-  const spiedInit = {};
-  const attacksInit = {};
+  if (isSoloBotMode) {
+    publicData.phase = "day";
+    publicData.ready = { p1: false, p2: false };
+    publicData.nightMoved = { p1: new Array(), p2: new Array() };
+    publicData.spiedTarget = { p1: -1, p2: -1 };
+    publicData.attacksLeft = { p1: GAME_CONFIG.ATTACKS_PER_ROUND, p2: GAME_CONFIG.ATTACKS_PER_ROUND };
+    publicData.lastEventMsg = "";
+    playTone(520, "triangle", 0.25);
+    syncSoloState();
+    return;
+  }
+
+  const readyInit = {}, movedInit = {}, spiedInit = {}, attacksInit = {};
   roles.forEach(r => {
     readyInit[r] = false;
     movedInit[r] = new Array();
@@ -879,6 +1139,12 @@ async function switchToDayPhase() {
 document.getElementById("btnReady").onclick = async function() {
   selectedSlot = null;
   const currentReady = Boolean(publicData.ready?.[myRole]);
+  if (isSoloBotMode) {
+    publicData.ready[myRole] = !currentReady;
+    playTone(currentReady ? 300 : 440, "sine", 0.15);
+    syncSoloState();
+    return;
+  }
   await db.ref("rooms/" + roomCode + "/public/ready/" + myRole).set(!currentReady);
   playTone(currentReady ? 300 : 440, "sine", 0.15);
 };
@@ -894,6 +1160,7 @@ document.getElementById("btnUseSpy").onclick = async function() {
   handlePhaseAndTimer();
   renderGameBoard();
 };
+
 function renderGameBoard() {
   if (!publicData || !myPrivateCards) return;
   const myGrid = document.getElementById("myGrid");
@@ -1026,6 +1293,16 @@ async function swapMyCards(idx1, idx2) {
   const updatedPublicSlots = updatedDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
 
   selectedSlot = null;
+  if (isSoloBotMode) {
+    myPrivateCards = updatedDeck;
+    publicData.slots[myRole] = updatedPublicSlots;
+    publicData.nightMoved[myRole] = Array.from(newMovedSet);
+    playTone(420, "triangle", 0.12);
+    isProcessingAction = false;
+    syncSoloState();
+    return;
+  }
+
   await db.ref("rooms/" + roomCode + "/private/" + myRole).set(updatedDeck);
   await db.ref("rooms/" + roomCode + "/public/slots/" + myRole).set(updatedPublicSlots);
   await db.ref("rooms/" + roomCode + "/public/nightMoved/" + myRole).set(Array.from(newMovedSet));
@@ -1037,11 +1314,31 @@ async function executeSpyReveal(targetRole, targetIdx) {
   if (isProcessingAction || publicData.turn !== myRole || publicData.spyUsed?.[myRole]) return;
   isProcessingAction = true;
 
+  if (isSoloBotMode) {
+    const targetCard = botPrivateDeck[targetIdx];
+    if (targetCard && targetCard.alive) {
+      spyReveals[targetRole + "_" + targetIdx] = targetCard.type;
+      if (targetCard.type === "king") unlockAchievement("master_spy");
+      publicData.spyUsed[myRole] = true;
+      publicData.lastEventMsg = playerProfile.name + " استخدم الجاسوس!";
+      publicData.attacksLeft[myRole] = Math.max(0, publicData.attacksLeft[myRole] - 1);
+      const roundEnded = checkIfRoundEnded(publicData);
+      advanceTurnOrRound(publicData);
+      if (roundEnded) { spyReveals = {}; healKingsSolo(); }
+      playTone(650, "sine", 0.3);
+    }
+    spyMode = false;
+    isProcessingAction = false;
+    syncSoloState();
+    return;
+  }
+
   const targetSnap = await db.ref("rooms/" + roomCode + "/private/" + targetRole + "/" + targetIdx).get();
   const targetCard = targetSnap.val();
   let roundEnded = false;
 
   if (targetCard && targetCard.alive) {
+    if (targetCard.type === "king") unlockAchievement("master_spy");
     await db.ref("rooms/" + roomCode + "/spyReveals/" + myRole).update({ [targetRole + "_" + targetIdx]: targetCard.type });
     await db.ref("rooms/" + roomCode + "/public").transaction(currentPub => {
       if (!currentPub || currentPub.turn !== myRole) return;
@@ -1076,6 +1373,43 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
   if (!validTargets.includes(targetIdx)) return;
 
   isProcessingAction = true;
+
+  if (isSoloBotMode) {
+    const target = botPrivateDeck[targetIdx];
+    target.hp = Math.max(0, target.hp - attacker.dmg);
+    let killed = false;
+    let msg = "";
+    if (target.hp === 0) {
+      target.alive = false;
+      killed = true;
+      msg = "تم تدمير: " + GAME_CONFIG.CARDS[target.type].name;
+      if (target.type === "king") {
+        publicData.eliminated.p2 = true;
+        publicData.winner = "p1";
+      }
+    }
+    publicData.slots.p2 = botPrivateDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+    publicData.attacksLeft.p1 = Math.max(0, publicData.attacksLeft.p1 - 1);
+    publicData.lastEventMsg = msg;
+    publicData.lastHit = {
+      id: Date.now() + "_" + Math.random(),
+      targetRole: "p2",
+      targetIdx: targetIdx,
+      dmg: attacker.dmg,
+      killed: killed
+    };
+    if (!publicData.winner) {
+      const roundEnded = checkIfRoundEnded(publicData);
+      advanceTurnOrRound(publicData);
+      if (roundEnded) { spyReveals = {}; healKingsSolo(); }
+    }
+    selectedSlot = null;
+    playTone(180, "sawtooth", 0.25);
+    isProcessingAction = false;
+    syncSoloState();
+    return;
+  }
+
   const oppDeckSnap = await db.ref("rooms/" + roomCode + "/private/" + targetRole).get();
   const oppDeck = oppDeckSnap.val();
   const target = oppDeck[targetIdx];
@@ -1083,10 +1417,12 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
 
   target.hp = Math.max(0, target.hp - attacker.dmg);
   let targetKingKilled = false;
+  let cardKilled = false;
   let eventMsg = "";
 
   if (target.hp === 0) {
     target.alive = false;
+    cardKilled = true;
     const killedName = GAME_CONFIG.CARDS[target.type].name;
     eventMsg = "تم تدمير: " + killedName;
     if (target.type === "king") targetKingKilled = true;
@@ -1101,13 +1437,13 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
     currentPub.slots[targetRole] = updatedOppPublicSlots;
     currentPub.attacksLeft[myRole] = Math.max(0, (currentPub.attacksLeft[myRole] || 1) - 1);
     currentPub.lastEventMsg = eventMsg;
-        currentPub.lastHit = {
+    currentPub.lastHit = {
       id: Date.now() + "_" + Math.random(),
       targetRole: targetRole,
       targetIdx: targetIdx,
-      dmg: attacker.dmg
+      dmg: attacker.dmg,
+      killed: cardKilled
     };
-
 
     if (targetKingKilled) {
       if (!currentPub.eliminated) currentPub.eliminated = {};
@@ -1135,7 +1471,6 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
   playTone(180, "sawtooth", 0.25);
   isProcessingAction = false;
 }
-
 function evaluateWinnerAfterElimination(pub) {
   const roles = getAllRolesInRoom();
   const aliveRoles = roles.filter(r => !(pub.eliminated && pub.eliminated[r]));
@@ -1195,6 +1530,24 @@ function advanceTurnOrRound(currentPub) {
 async function confirmSuddenDeathChoice() {
   if (isProcessingAction || !mySuddenChoice) return;
   isProcessingAction = true;
+
+  if (isSoloBotMode) {
+    const aliveMy = myPrivateCards.map((c, i) => c.alive ? i : -1).filter(i => i !== -1);
+    const botTargetIdx = aliveMy[Math.floor(Math.random() * aliveMy.length)];
+    const hitBot = botPrivateDeck[mySuddenChoice.idx];
+    const hitMe = myPrivateCards[botTargetIdx];
+    if (hitBot && hitBot.alive) { hitBot.hp = 0; hitBot.alive = false; if (hitBot.type === "king") publicData.eliminated.p2 = true; }
+    if (hitMe && hitMe.alive) { hitMe.hp = 0; hitMe.alive = false; if (hitMe.type === "king") publicData.eliminated.p1 = true; }
+    publicData.slots.p1 = myPrivateCards.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+    publicData.slots.p2 = botPrivateDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+    const winCheck = evaluateWinnerAfterElimination(publicData);
+    if (winCheck) { publicData.winner = winCheck.winner; publicData.winReason = winCheck.reason; }
+    mySuddenChoice = null;
+    isProcessingAction = false;
+    syncSoloState();
+    return;
+  }
+
   await db.ref("rooms/" + roomCode + "/public/suddenChoice/" + myRole).set(mySuddenChoice);
   playTone(500, "triangle", 0.15);
 
@@ -1253,7 +1606,7 @@ async function resolveSuddenDeathAll(choicesMap, activeRoles) {
 
 async function clearSpyRevealsForNewRound() {
   spyReveals = {};
-  await db.ref("rooms/" + roomCode + "/spyReveals").set(null);
+  if (!isSoloBotMode) await db.ref("rooms/" + roomCode + "/spyReveals").set(null);
 }
 
 async function healKingsAfterRound() {
@@ -1264,16 +1617,21 @@ async function healKingsAfterRound() {
     const deck = snap.val();
     if (!deck) continue;
     let changed = false;
-    deck.forEach(c => {
+    let myKingSlot = -1;
+    deck.forEach((c, idx) => {
       if (c.type === "king" && c.alive && c.hp < 500) {
         c.hp = Math.min(500, c.hp + 100);
         changed = true;
+        if (roleKey === myRole) myKingSlot = idx;
       }
     });
     if (changed) {
       await db.ref("rooms/" + roomCode + "/private/" + roleKey).set(deck);
       const pubSlots = deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
       await db.ref("rooms/" + roomCode + "/public/slots/" + roleKey).set(pubSlots);
+      if (myKingSlot !== -1) {
+        setTimeout(() => triggerHealAnimationOnMyKing(myKingSlot), 150);
+      }
     }
   }
 }
@@ -1281,6 +1639,7 @@ async function healKingsAfterRound() {
 function showGameOver() {
   if (hasSurrenderedThisMatch) return;
   clearInterval(nightTimerInterval);
+  clearTimeout(botTimeoutHandle);
   showScreen("gameover");
   const iconEl = document.getElementById("resultIcon");
   const titleEl = document.getElementById("resultTitle");
@@ -1299,12 +1658,18 @@ function showGameOver() {
     } else if (amIWinner) {
       playerProfile.wins += 1;
       lastMatchResultForMe = "win";
+      unlockAchievement("first_blood");
+      if (publicData.round <= 2) unlockAchievement("king_sniper");
+      if (publicData.phase === "sudden_death") unlockAchievement("last_survivor");
+      if (isSoloBotMode) unlockAchievement("shadow_slayer");
     } else {
       playerProfile.losses += 1;
       lastMatchResultForMe = "lose";
     }
     saveProfileData();
-    db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update(buildMyPlayerMeta(true, "waiting"));
+    if (!isSoloBotMode) {
+      db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update(buildMyPlayerMeta(true, "waiting"));
+    }
   }
 
   if (winVal === "both_kings_draw") {
@@ -1359,13 +1724,9 @@ function updateRematchLivePanel() {
     if (r !== myRole) {
       const fullTitle = (p.rank || "") + " " + p.name;
       if (!p.connected || p.rematchStatus === "left") {
-        if (lastMatchResultForMe === "win") {
-          dynamicNote = "لقد هرب " + fullTitle + " من ساحة المعركة خوفاً من جبروتك وقوتك!";
-        } else if (lastMatchResultForMe === "lose") {
-          dynamicNote = "لقد ترك " + fullTitle + " أرض المعركة بعد هزيمتك الفادحة! لا تدعه يهرب منك حتى تنتقم.";
-        } else {
-          dynamicNote = "غادر " + fullTitle + " الميدان وعاد إلى قلعته.";
-        }
+        if (lastMatchResultForMe === "win") dynamicNote = "لقد هرب " + fullTitle + " من ساحة المعركة خوفاً من جبروتك وقوتك!";
+        else if (lastMatchResultForMe === "lose") dynamicNote = "لقد ترك " + fullTitle + " أرض المعركة بعد هزيمتك الفادحة! لا تدعه يهرب منك حتى تنتقم.";
+        else dynamicNote = "غادر " + fullTitle + " الميدان وعاد إلى قلعته.";
       } else if (p.rematchStatus === "ready") {
         dynamicNote = fullTitle + " يود استكمال سلسلة الحروب للقضاء عليك! هل تقبل التحدي؟";
       }
@@ -1377,6 +1738,10 @@ function updateRematchLivePanel() {
 }
 
 document.getElementById("btnRematch").onclick = async function() {
+  if (isSoloBotMode) {
+    document.getElementById("btnPlaySoloBot").click();
+    return;
+  }
   const newDeck = generateDeck();
   const newPublicSlots = newDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true, deadType: null }));
   spyReveals = {};
@@ -1397,14 +1762,7 @@ document.getElementById("btnRematch").onclick = async function() {
 
 async function resetRoomForNewMatch() {
   const roles = getAllRolesInRoom();
-  const readyInit = {};
-  const movedInit = {};
-  const attacksInit = {};
-  const spyInit = {};
-  const spiedInit = {};
-  const suddenInit = {};
-  const elimInit = {};
-  const playerResetUpdates = {};
+  const readyInit = {}, movedInit = {}, attacksInit = {}, spyInit = {}, spiedInit = {}, suddenInit = {}, elimInit = {}, playerResetUpdates = {};
 
   roles.forEach(r => {
     readyInit[r] = false;
@@ -1451,6 +1809,7 @@ document.getElementById("btnConfirmSurrender").onclick = async function() {
   document.getElementById("surrenderModal").classList.add("hidden");
   hasSurrenderedThisMatch = true;
   clearInterval(nightTimerInterval);
+  clearTimeout(botTimeoutHandle);
 
   if (!matchStatRecorded && playerProfile) {
     matchStatRecorded = true;
@@ -1462,7 +1821,7 @@ document.getElementById("btnConfirmSurrender").onclick = async function() {
   document.getElementById("surrenderStoryText").textContent = pickRandomMsg(SURRENDER_RESULT_STORIES);
   showScreen("surrender");
 
-  if (roomCode && myRole && publicData && !publicData.winner) {
+  if (!isSoloBotMode && roomCode && myRole && publicData && !publicData.winner) {
     await db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update(buildMyPlayerMeta(true, "left"));
     await db.ref("rooms/" + roomCode + "/public").transaction(currentPub => {
       if (!currentPub || currentPub.winner) return;
@@ -1482,12 +1841,14 @@ document.getElementById("btnConfirmSurrender").onclick = async function() {
     });
   }
 };
+
 document.getElementById("btnToggleTopMenu").onclick = function() {
   const menu = document.getElementById("topDropdownMenu");
   const isHidden = menu.classList.toggle("hidden");
   this.classList.toggle("open", !isHidden);
 };
-function triggerHitAnimationOnCard(gridId, cardIndex, dmgAmount) {
+
+function triggerHitAnimationOnCard(gridId, cardIndex, dmgAmount, isKilled) {
   const grid = document.getElementById(gridId);
   if (!grid) return;
   let domIndex = cardIndex;
@@ -1505,7 +1866,25 @@ function triggerHitAnimationOnCard(gridId, cardIndex, dmgAmount) {
 
   const dmgBadge = document.createElement("div");
   dmgBadge.className = "floating-dmg-num";
-  dmgBadge.textContent = "-" + dmgAmount + " ❤️";
+  dmgBadge.textContent = isKilled ? "💥 -" + dmgAmount : "-" + dmgAmount + " ❤️";
   targetEl.appendChild(dmgBadge);
   setTimeout(() => dmgBadge.remove(), 900);
+}
+
+function triggerHealAnimationOnMyKing(kingSlotIndex) {
+  const grid = document.getElementById("myGrid");
+  if (!grid) return;
+  const targetEl = grid.children[kingSlotIndex];
+  if (!targetEl) return;
+
+  targetEl.style.position = "relative";
+  targetEl.classList.remove("heal-flash");
+  void targetEl.offsetWidth;
+  targetEl.classList.add("heal-flash");
+
+  const healBadge = document.createElement("div");
+  healBadge.className = "floating-heal-num";
+  healBadge.textContent = "+100 ❤️";
+  targetEl.appendChild(healBadge);
+  setTimeout(() => healBadge.remove(), 1050);
 }
