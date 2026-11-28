@@ -323,3 +323,7 @@ input {
   gap: 16px;
 }
 .result-icon { font-size: 60px; }
+.card-slot.spied-on-me {
+  border-color: #a855f7 !important;
+  box-shadow: 0 0 12px #a855f7;
+}
