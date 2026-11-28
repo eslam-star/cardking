@@ -313,6 +313,7 @@ let mySuddenChoice = null;
 let matchStatRecorded = false;
 let hasSurrenderedThisMatch = false;
 let lastMatchResultForMe = "draw";
+let lastProcessedHitId = null;
 
 auth.signInAnonymously().catch(err => {
   document.getElementById("homeError").textContent = "خطأ اتصال: " + err.message;
@@ -634,6 +635,19 @@ function listenToRoom() {
     renderOpponentsTabs();
     handlePhaseAndTimer();
     renderGameBoard();
+        if (publicData.lastHit && publicData.lastHit.id !== lastProcessedHitId) {
+      lastProcessedHitId = publicData.lastHit.id;
+      const hit = publicData.lastHit;
+      setTimeout(() => {
+        if (hit.targetRole === myRole) {
+          triggerHitAnimationOnCard("myGrid", hit.targetIdx, hit.dmg);
+          playTone(130, "sawtooth", 0.25);
+        } else if (hit.targetRole === viewedOppRole) {
+          triggerHitAnimationOnCard("oppGrid", hit.targetIdx, hit.dmg);
+        }
+      }, 60);
+    }
+
   });
 }
 
@@ -1087,6 +1101,13 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
     currentPub.slots[targetRole] = updatedOppPublicSlots;
     currentPub.attacksLeft[myRole] = Math.max(0, (currentPub.attacksLeft[myRole] || 1) - 1);
     currentPub.lastEventMsg = eventMsg;
+        currentPub.lastHit = {
+      id: Date.now() + "_" + Math.random(),
+      targetRole: targetRole,
+      targetIdx: targetIdx,
+      dmg: attacker.dmg
+    };
+
 
     if (targetKingKilled) {
       if (!currentPub.eliminated) currentPub.eliminated = {};
@@ -1112,7 +1133,6 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
 
   selectedSlot = null;
   playTone(180, "sawtooth", 0.25);
-    setTimeout(() => triggerHitAnimationOnCard("oppGrid", targetIdx, attacker.dmg), 80);
   isProcessingAction = false;
 }
 
