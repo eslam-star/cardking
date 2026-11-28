@@ -1466,3 +1466,25 @@ document.getElementById("btnToggleTopMenu").onclick = function() {
   const isHidden = menu.classList.toggle("hidden");
   this.classList.toggle("open", !isHidden);
 };
+function triggerHitAnimationOnCard(gridId, cardIndex, dmgAmount) {
+  const grid = document.getElementById(gridId);
+  if (!grid) return;
+  let domIndex = cardIndex;
+  if (gridId === "oppGrid") {
+    const order = new Array(7, 6, 5, 4, 3, 2, 1, 0);
+    domIndex = order.indexOf(cardIndex);
+  }
+  const targetEl = grid.children[domIndex];
+  if (!targetEl) return;
+
+  targetEl.style.position = "relative";
+  targetEl.classList.remove("hit-flash");
+  void targetEl.offsetWidth;
+  targetEl.classList.add("hit-flash");
+
+  const dmgBadge = document.createElement("div");
+  dmgBadge.className = "floating-dmg-num";
+  dmgBadge.textContent = "-" + dmgAmount + " ❤️";
+  targetEl.appendChild(dmgBadge);
+  setTimeout(() => dmgBadge.remove(), 900);
+}
