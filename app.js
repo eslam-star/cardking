@@ -30,13 +30,6 @@ firebase.initializeApp(GAME_CONFIG.firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.database();
 
-const REMATCH_QUOTES = new Array(
-  "لقد استعددت مبكراً، لكن خصمك لا يزال ينظم صفوف جيشه خوفاً من بطشك!",
-  "طبول الحرب تقرع في ساحتك، بينما يتردد خصمك في دخول الميدان من جديد!",
-  "جنودك جاهزون للاقتحام، وخصمك يجمع ما تبقى من شجاعته لمواجهتك!",
-  "عرشك ينتظر المعركة القادمة... هل سيجرؤ خصمك على العودة؟"
-);
-
 const ENDGAME_MESSAGES = {
   win: new Array(
     "سقط ملك الخصم تحت أقدام جيشك! المجد لعرشك الجديد.",
@@ -57,6 +50,7 @@ const ENDGAME_MESSAGES = {
     "دمرت ملك العدو، لكن شعبك الآن بلا ملك يقوده... تعادلٌ دامٍ!"
   )
 };
+
 const SURRENDER_CONFIRM_QUOTES = new Array(
   "هل ستفر كالجبان من المعركة وتترك جنودك لمصيرهم؟",
   "رفع الراية البيضاء سيلطخ اسمك بالعار في جميع الممالك... هل أنت متأكد؟",
@@ -77,9 +71,13 @@ const GAME_TIPS = new Array(
   "الجاسوس يمكن استخدامه لمرة واحدة فقط طوال الجيم، ويكشف بطاقة واحدة لجولة واحدة فقط... استخدمه بحكمة!",
   "الجندي يهاجم الورقة المقابلة له في نفس العمود فقط، بينما الحصان يهاجم الصف الأمامي، والفيل والوزير يهاجمان أي مكان!",
   "إذا صمد ملكك طوال الجولة (5 هجمات لكل طرف) دون أن يموت، يستعيد +100 نقطة صحة تلقائياً!",
-  "في مرحلة الليل يمكنك تبديل أماكن 4 بطاقات كحد أقصى لخداع خصمك بعد انكشاف أوراقك!",
-  "إذا انتهت الجولات الخمس دون سقوط أي ملك، تبدأ الجولة الحاسمة حيث يختار الجميع ورقة لتدميرها بضربة واحدة!"
+  "اضغط على اسم خصمك أثناء المعركة لفتح ملفه الشخصي ورؤية رتبته وسمعته وإنجازاته!",
+  "سمعتك تتحدد بناءً على نسبة هزائمك إلى انسحاباتك... الهروب المتكرر يمنحك لقب القائد الهارب!"
 );
+
+function pickRandomMsg(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
 
 let tipIndex = 0;
 function rotateGameTip() {
@@ -90,19 +88,16 @@ function rotateGameTip() {
 }
 setInterval(rotateGameTip, 6000);
 
-
-function pickRandomMsg(list) {
-  return list[Math.floor(Math.random() * list.length)];
-}
-
-// نظام الملف الشخصي ورتب صراع العروش
-const PROFILE_STORAGE_KEY = "cardwar_player_profile_v1";
+const PROFILE_STORAGE_KEY = "cardwar_player_profile_v2";
 let playerProfile = null;
 
 function loadProfile() {
   try {
     const raw = localStorage.getItem(PROFILE_STORAGE_KEY);
-    if (raw) playerProfile = JSON.parse(raw);
+    if (raw) {
+      playerProfile = JSON.parse(raw);
+      if (typeof playerProfile.surrenders !== "number") playerProfile.surrenders = 0;
+    }
   } catch (e) {}
 }
 
@@ -112,10 +107,10 @@ function saveProfileData() {
 }
 
 function getGotRank(profile) {
-  const total = profile.wins + profile.losses + profile.draws;
+  const total = (profile.wins || 0) + (profile.losses || 0) + (profile.draws || 0);
   const isFemale = profile.gender === "female";
   if (total === 0) return isFemale ? "أميرة مبتدئة 🗡️" : "فارس متدرب 🗡️";
-  const rate = Math.round((profile.wins / total) * 100);
+  const rate = Math.round(((profile.wins || 0) / total) * 100);
 
   if (rate >= 90) return isFemale ? "ملكة الممالك السبع 👑🐉" : "ملك الممالك السبع 👑🐉";
   if (rate >= 80) return isFemale ? "ملكة الشمال 🐺❄️" : "ملك الشمال 🐺❄️";
@@ -129,20 +124,70 @@ function getGotRank(profile) {
   return isFemale ? "الملكة المجنونة 🔥💀" : "الملك المجنون 🔥💀";
 }
 
+function getReputationInfo(profile) {
+  const surrenders = profile.surrenders || 0;
+  const totalDefeats = (profile.losses || 0) + surrenders;
+  const totalWars = (profile.wins || 0) + (profile.losses || 0) + (profile.draws || 0);
+  const isFemale = profile.gender === "female";
+
+  if (totalWars === 0) {
+    return {
+      title: isFemale ? "بطلة مغوارة 🦁🔥" : "بطل مغوار 🦁🔥",
+      desc: "سجل ناصع البياض! لم ترفع الراية البيضاء يوماً، وتنتظر الممالك أولى بطولاتك في الميدان."
+    };
+  }
+
+  const surrenderRatio = totalDefeats === 0 ? 0 : Math.round((surrenders / totalDefeats) * 100);
+
+  if (surrenderRatio > 60 && surrenders >= 2) {
+    return {
+      title: isFemale ? "القائدة الهاربة 🏳️" : "القائد الهارب 🏳️",
+      desc: "رغم معاركه العديدة، إلا أنه معروف بالهرب من المواجهة معظم الوقت كلما شعر بالهزيمة، فأصبح معروفاً بين الشعوب بالقائد الهارب."
+    };
+  }
+  if (surrenderRatio > 40) {
+    return {
+      title: isFemale ? "المتراجعة الحذرة 🏃" : "المتراجع الحذر 🏃",
+      desc: "يفضل الانسحاب التكتيكي وحفظ حياته عندما تشتد وطأة المعركة، مما أثار همسات الشك بين جنوده."
+    };
+  }
+  if (surrenderRatio > 20) {
+    return {
+      title: isFemale ? "المقاتلة الواقعية ⚖️" : "المقاتل الواقعي ⚖️",
+      desc: "يقاتل بشراسة في أغلب حروبه، لكنه لا يتردد في الانسحاب أحياناً لتقليل الخسائر عندما يرى الهزيمة محققة."
+    };
+  }
+  if (surrenderRatio > 5) {
+    return {
+      title: isFemale ? "القائدة الصامدة 🛡️" : "القائد الصامد 🛡️",
+      desc: "قائد صلب يثبت في أرض المعركة حتى الرمق الأخير ونادراً ما يرفع الراية البيضاء مهما كانت الظروف."
+    };
+  }
+  return {
+    title: isFemale ? "بطلة مغوارة 🦁🔥" : "بطل مغوار 🦁🔥",
+    desc: "أسطورة في الشجاعة والثبات! يخوض حروبه حتى النهاية دون خوف أو تراجع، ويضرب به المثل في البطولة."
+  };
+}
+
 function renderProfileBanner() {
   if (!playerProfile) return;
-  const total = playerProfile.wins + playerProfile.losses + playerProfile.draws;
-  const rate = total === 0 ? 0 : Math.round((playerProfile.wins / total) * 100);
+  const total = (playerProfile.wins || 0) + (playerProfile.losses || 0) + (playerProfile.draws || 0);
+  const rate = total === 0 ? 0 : Math.round(((playerProfile.wins || 0) / total) * 100);
+  const rep = getReputationInfo(playerProfile);
+
   document.getElementById("profNameDisplay").textContent = playerProfile.name;
   document.getElementById("profRankDisplay").textContent = getGotRank(playerProfile);
+  document.getElementById("profRepTitle").textContent = rep.title;
+  document.getElementById("profRepDesc").textContent = rep.desc;
   document.getElementById("profTotalWars").textContent = total;
-  document.getElementById("profWins").textContent = playerProfile.wins;
-  document.getElementById("profLosses").textContent = playerProfile.losses;
+  document.getElementById("profWins").textContent = playerProfile.wins || 0;
+  document.getElementById("profLosses").textContent = playerProfile.losses || 0;
+  document.getElementById("profSurrenders").textContent = playerProfile.surrenders || 0;
   document.getElementById("profWinRate").textContent = rate + "%";
 }
 
 function showScreen(name) {
-  ["profile-setup", "home", "lobby", "game", "gameover", "surrender", "rematch-wait"].forEach(s => {
+  ["profile-setup", "home", "lobby", "game", "gameover", "surrender"].forEach(s => {
     const el = document.getElementById("screen-" + s);
     if (el) el.classList.remove("active");
   });
@@ -162,18 +207,14 @@ if (!playerProfile) {
   renderProfileBanner();
   showScreen("home");
 }
-
 document.getElementById("btnSaveProfile").onclick = function() {
   const nameVal = document.getElementById("inputPlayerName").value.trim();
   const genderEl = document.querySelector('input[name="playerGender"]:checked');
   const errEl = document.getElementById("profileSetupError");
-  if (!nameVal) {
-    errEl.textContent = "يرجى كتابة اسمك أولاً.";
-    return;
-  }
+  if (!nameVal) { errEl.textContent = "يرجى كتابة اسمك أولاً."; return; }
   errEl.textContent = "";
   if (!playerProfile) {
-    playerProfile = { name: nameVal, gender: genderEl.value, wins: 0, losses: 0, draws: 0 };
+    playerProfile = { name: nameVal, gender: genderEl.value, wins: 0, losses: 0, draws: 0, surrenders: 0 };
   } else {
     playerProfile.name = nameVal;
     playerProfile.gender = genderEl.value;
@@ -192,8 +233,8 @@ document.getElementById("btnEditProfile").onclick = function() {
 };
 
 document.getElementById("btnResetProfile").onclick = function() {
-  const total = playerProfile.wins + playerProfile.losses + playerProfile.draws;
-  const rate = total === 0 ? 0 : Math.round((playerProfile.wins / total) * 100);
+  const total = (playerProfile.wins || 0) + (playerProfile.losses || 0) + (playerProfile.draws || 0);
+  const rate = total === 0 ? 0 : Math.round(((playerProfile.wins || 0) / total) * 100);
   const msgEl = document.getElementById("resetModalMsg");
 
   if (total >= 1 && total <= 3) {
@@ -213,6 +254,7 @@ document.getElementById("btnConfirmReset").onclick = function() {
   playerProfile.wins = 0;
   playerProfile.losses = 0;
   playerProfile.draws = 0;
+  playerProfile.surrenders = 0;
   saveProfileData();
   document.getElementById("resetModal").classList.add("hidden");
 };
@@ -222,6 +264,7 @@ document.getElementById("selectMaxPlayers").onchange = function() {
   if (this.value === "4") wrap.classList.remove("hidden");
   else wrap.classList.add("hidden");
 };
+
 let soundEnabled = true;
 function playTone(freq, type, duration) {
   if (!soundEnabled) return;
@@ -268,7 +311,8 @@ let previousTurn = null;
 let previousPhase = null;
 let mySuddenChoice = null;
 let matchStatRecorded = false;
-let isWaitingRematch = false;
+let hasSurrenderedThisMatch = false;
+let lastMatchResultForMe = "draw";
 
 auth.signInAnonymously().catch(err => {
   document.getElementById("homeError").textContent = "خطأ اتصال: " + err.message;
@@ -280,6 +324,45 @@ auth.onAuthStateChanged(user => {
     document.getElementById("homeError").textContent = "";
   }
 });
+
+function buildMyPlayerMeta(connectedState, rematchState) {
+  const total = (playerProfile.wins || 0) + (playerProfile.losses || 0) + (playerProfile.draws || 0);
+  const rep = getReputationInfo(playerProfile);
+  return {
+    uid: currentUser.uid,
+    name: playerProfile.name,
+    rank: getGotRank(playerProfile),
+    repTitle: rep.title,
+    repDesc: rep.desc,
+    wars: total,
+    wins: playerProfile.wins || 0,
+    losses: playerProfile.losses || 0,
+    surrenders: playerProfile.surrenders || 0,
+    connected: connectedState,
+    rematchStatus: rematchState
+  };
+}
+
+function openInspectModal(playerObj) {
+  if (!playerObj) return;
+  document.getElementById("inspectName").textContent = playerObj.name || "قائد";
+  document.getElementById("inspectRank").textContent = playerObj.rank || "فارس متدرب";
+  document.getElementById("inspectRepTitle").textContent = playerObj.repTitle || "بطل مغوار 🦁🔥";
+  document.getElementById("inspectRepDesc").textContent = playerObj.repDesc || "";
+  document.getElementById("inspectWars").textContent = playerObj.wars ?? 0;
+  document.getElementById("inspectWins").textContent = playerObj.wins ?? 0;
+  document.getElementById("inspectLosses").textContent = playerObj.losses ?? 0;
+  document.getElementById("inspectSurrenders").textContent = playerObj.surrenders ?? 0;
+  document.getElementById("inspectProfileModal").classList.remove("hidden");
+}
+
+document.getElementById("btnCloseInspectModal").onclick = () => document.getElementById("inspectProfileModal").classList.add("hidden");
+document.getElementById("btnViewOppProfile").onclick = () => {
+  if (metaData?.players?.[viewedOppRole]) openInspectModal(metaData.players[viewedOppRole]);
+};
+document.getElementById("myInGameTitle").onclick = () => {
+  if (metaData?.players?.[myRole]) openInspectModal(metaData.players[myRole]);
+};
 
 function generateDeck() {
   const deck = new Array("king", "minister", "spy", "bishop", "knight", "knight", "soldier", "soldier");
@@ -299,8 +382,7 @@ function generateDeck() {
 
 function getAllRolesInRoom() {
   const maxP = (metaData && metaData.maxPlayers) ? metaData.maxPlayers : 2;
-  const all = new Array("p1", "p2", "p3", "p4");
-  return all.slice(0, maxP);
+  return new Array("p1", "p2", "p3", "p4").slice(0, maxP);
 }
 
 function areTeammates(r1, r2) {
@@ -311,8 +393,7 @@ function areTeammates(r1, r2) {
 }
 
 function isPlayerEliminated(roleKey) {
-  if (!publicData || !publicData.eliminated) return false;
-  return Boolean(publicData.eliminated[roleKey]);
+  return Boolean(publicData && publicData.eliminated && publicData.eliminated[roleKey]);
 }
 
 function getNextActiveRole(currentTurnRole) {
@@ -324,13 +405,9 @@ function getNextActiveRole(currentTurnRole) {
   }
   return currentTurnRole;
 }
-
 document.getElementById("btnCreateRoom").onclick = async function() {
   const errEl = document.getElementById("homeError");
-  if (!currentUser) {
-    errEl.textContent = "جاري الاتصال بالخادم، انتظر ثانية واضغط مرة أخرى...";
-    return;
-  }
+  if (!currentUser) { errEl.textContent = "جاري الاتصال بالخادم، انتظر ثانية..."; return; }
   try {
     errEl.textContent = "جاري إنشاء الغرفة...";
     const maxPlayers = parseInt(document.getElementById("selectMaxPlayers").value, 10) || 2;
@@ -344,6 +421,7 @@ document.getElementById("btnCreateRoom").onclick = async function() {
     previousTurn = null;
     previousPhase = null;
     matchStatRecorded = false;
+    hasSurrenderedThisMatch = false;
 
     const p1Deck = generateDeck();
     const p1Slots = p1Deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true, deadType: null }));
@@ -353,9 +431,7 @@ document.getElementById("btnCreateRoom").onclick = async function() {
         maxPlayers: maxPlayers,
         gameMode: gameMode,
         status: "lobby",
-        players: {
-          p1: { uid: currentUser.uid, name: playerProfile.name, rank: getGotRank(playerProfile), connected: true, rematchReady: false }
-        }
+        players: { p1: buildMyPlayerMeta(true, "none") }
       },
       public: {
         phase: "day",
@@ -420,17 +496,12 @@ document.getElementById("btnJoinRoom").onclick = async function() {
     previousTurn = null;
     previousPhase = null;
     matchStatRecorded = false;
+    hasSurrenderedThisMatch = false;
 
     if (!players[myRole]) {
       const deck = generateDeck();
       const pubSlots = deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true, deadType: null }));
-      await db.ref("rooms/" + code + "/meta/players/" + myRole).set({
-        uid: currentUser.uid,
-        name: playerProfile.name,
-        rank: getGotRank(playerProfile),
-        connected: true,
-        rematchReady: false
-      });
+      await db.ref("rooms/" + code + "/meta/players/" + myRole).set(buildMyPlayerMeta(true, "none"));
       await db.ref("rooms/" + code + "/private/" + myRole).set(deck);
       await db.ref("rooms/" + code + "/public/slots/" + myRole).set(pubSlots);
       await db.ref("rooms/" + code + "/public/ready/" + myRole).set(false);
@@ -448,6 +519,7 @@ document.getElementById("btnJoinRoom").onclick = async function() {
     errEl.textContent = "خطأ في الانضمام: " + err.message;
   }
 };
+
 function setupPresence() {
   const connRef = db.ref("rooms/" + roomCode + "/meta/players/" + myRole + "/connected");
   db.ref(".info/connected").on("value", snap => {
@@ -464,9 +536,31 @@ document.getElementById("btnCopyCode").onclick = function() {
   setTimeout(() => this.textContent = "نسخ", 1500);
 };
 
-document.getElementById("btnLeaveLobby").onclick = () => location.reload();
-document.getElementById("btnBackHomeFromOver").onclick = () => location.reload();
-document.getElementById("btnCancelRematchHome").onclick = () => location.reload();
+async function leaveRoomToHome(markDeclined) {
+  if (roomCode && myRole) {
+    try {
+      await db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update({
+        connected: false,
+        rematchStatus: markDeclined ? "left" : "none"
+      });
+    } catch (e) {}
+  }
+  location.reload();
+}
+
+document.getElementById("btnLeaveLobby").onclick = () => leaveRoomToHome(false);
+document.getElementById("btnBackHomeFromSurrender").onclick = () => leaveRoomToHome(true);
+document.getElementById("btnBackHomeFromOver").onclick = function() {
+  const oppInfo = metaData?.players?.[viewedOppRole];
+  const oppName = oppInfo ? (oppInfo.rank + " " + oppInfo.name) : "خصمك";
+  const refuseMsgs = new Array(
+    "رفضت تحدي " + oppName + " وعدت إلى قلعتك لتعيد ترتيب صفوفك!",
+    "قررت الانسحاب بكرامة من الساحة وترك " + oppName + " ينتظر في الفراغ!",
+    "أغلقت أبواب مملكتك في وجه " + oppName + " وعدت للقائمة الرئيسية."
+  );
+  alert(pickRandomMsg(refuseMsgs));
+  leaveRoomToHome(true);
+};
 
 document.getElementById("btnStartMatch").onclick = async function() {
   if (myRole !== "p1") return;
@@ -494,19 +588,19 @@ function listenToRoom() {
     metaData = snap.val();
     if (!metaData) return;
     updateLobbyUI();
+    updateRematchLivePanel();
 
     const players = metaData.players || {};
     const roles = getAllRolesInRoom();
-    const allRematchReady = roles.every(r => players[r] && players[r].rematchReady);
+    const activeConnectedRoles = roles.filter(r => players[r] && players[r].connected && players[r].rematchStatus !== "left");
+    const allWantRematch = activeConnectedRoles.length >= 2 && activeConnectedRoles.every(r => players[r].rematchStatus === "ready");
 
-    if (allRematchReady && myRole === "p1") {
+    if (allWantRematch && myRole === "p1" && publicData?.winner) {
       resetRoomForNewMatch();
     }
 
-    if (metaData.status === "playing" && !publicData?.winner) {
-      const meRematching = players[myRole] && players[myRole].rematchReady;
-         if (!meRematching) isWaitingRematch = false;
-      if (!meRematching && !document.getElementById("screen-game").classList.contains("active")) {
+    if (metaData.status === "playing" && !publicData?.winner && !hasSurrenderedThisMatch) {
+      if (!document.getElementById("screen-game").classList.contains("active")) {
         showScreen("game");
       }
     }
@@ -525,11 +619,9 @@ function listenToRoom() {
   db.ref("rooms/" + roomCode + "/public").on("value", snap => {
     publicData = snap.val();
     if (!publicData) return;
-       const meWaitingRematch = Boolean(metaData?.players?.[myRole]?.rematchReady);
-       if (publicData.winner) {
-      if (!isWaitingRematch) showGameOver();
-      return;
-    }
+
+    if (hasSurrenderedThisMatch) return;
+    if (publicData.winner) { showGameOver(); return; }
 
     if (publicData.phase === "day" && publicData.turn === myRole) {
       if (previousTurn !== myRole || previousPhase === "night") {
@@ -564,8 +656,9 @@ function updateLobbyUI() {
     box.className = "player-box";
     if (p) {
       if (p.connected) connectedCount++;
-      box.innerHTML = '<span>' + p.name + teamTag + ' <small style="color:#fbbf24">(' + p.rank + ')</small></span>' +
+      box.innerHTML = '<span class="clickable-player">' + p.name + teamTag + ' 👤</span>' +
                       '<span class="badge ' + (p.connected ? 'online' : 'offline') + '">' + (p.connected ? 'متصل' : 'منقطع') + '</span>';
+      box.onclick = () => openInspectModal(p);
     } else {
       box.innerHTML = '<span>اللاعب ' + (i + 1) + teamTag + '</span><span class="badge offline">في انتظار الانضمام...</span>';
     }
@@ -592,7 +685,7 @@ function renderOpponentsTabs() {
     tabsEl.classList.add("hidden");
     viewedOppRole = myRole === "p1" ? "p2" : "p1";
     const oppInfo = metaData?.players?.[viewedOppRole];
-document.getElementById("activeTargetLabel").textContent = oppInfo ? (oppInfo.rank + " " + oppInfo.name) : "الخصم";
+    document.getElementById("activeTargetLabel").textContent = oppInfo ? oppInfo.name : "الخصم";
     return;
   }
 
@@ -611,7 +704,7 @@ document.getElementById("activeTargetLabel").textContent = oppInfo ? (oppInfo.ra
     const deadPlayer = isPlayerEliminated(r);
     const btn = document.createElement("button");
     btn.className = "opp-tab-btn" + (viewedOppRole === r ? " active" : "") + (isAlly ? " ally" : "") + (deadPlayer ? " eliminated" : "");
-    btn.textContent = (p ? p.name : r) + (isAlly ? " (حليفك 🤝)" : (deadPlayer ? " (خرج 💀)" : ""));
+    btn.textContent = (p ? p.name : r) + (isAlly ? " (حليفك)" : (deadPlayer ? " (خرج)" : ""));
     btn.onclick = () => {
       viewedOppRole = r;
       renderOpponentsTabs();
@@ -650,6 +743,7 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   }
   return new Array();
 }
+
 function handlePhaseAndTimer() {
   const isNight = publicData.phase === "night";
   const isSudden = publicData.phase === "sudden_death";
@@ -786,15 +880,15 @@ document.getElementById("btnUseSpy").onclick = async function() {
   handlePhaseAndTimer();
   renderGameBoard();
 };
-
 function renderGameBoard() {
   if (!publicData || !myPrivateCards) return;
   const myGrid = document.getElementById("myGrid");
   const oppGrid = document.getElementById("oppGrid");
   myGrid.innerHTML = "";
   oppGrid.innerHTML = "";
+
   const myTitleEl = document.getElementById("myInGameTitle");
-  if (myTitleEl && playerProfile) myTitleEl.textContent = getGotRank(playerProfile) + " " + playerProfile.name;
+  if (myTitleEl && playerProfile) myTitleEl.textContent = playerProfile.name + " 👤";
 
   const oppPublicSlots = (publicData.slots && publicData.slots[viewedOppRole]) ? publicData.slots[viewedOppRole] : new Array();
   const isNight = publicData.phase === "night";
@@ -861,7 +955,6 @@ function renderGameBoard() {
     oppGrid.appendChild(cardEl);
   });
 
-  // التحقق إذا كشف أحد الخصوم ورقة من أوراقي بالجاسوس
   let spiedMySlot = -1;
   if (!isNight && !isSudden && publicData.spiedTarget) {
     Object.keys(publicData.spiedTarget).forEach(rKey => {
@@ -982,9 +1075,7 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
     target.alive = false;
     const killedName = GAME_CONFIG.CARDS[target.type].name;
     eventMsg = "تم تدمير: " + killedName;
-    if (target.type === "king") {
-      targetKingKilled = true;
-    }
+    if (target.type === "king") targetKingKilled = true;
   }
 
   const updatedOppPublicSlots = oppDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
@@ -1023,6 +1114,7 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
   playTone(180, "sawtooth", 0.25);
   isProcessingAction = false;
 }
+
 function evaluateWinnerAfterElimination(pub) {
   const roles = getAllRolesInRoom();
   const aliveRoles = roles.filter(r => !(pub.eliminated && pub.eliminated[r]));
@@ -1036,7 +1128,7 @@ function evaluateWinnerAfterElimination(pub) {
     return null;
   } else {
     if (aliveRoles.length === 0) return { winner: "both_kings_draw", reason: pickRandomMsg(ENDGAME_MESSAGES.bothKingsDraw) };
-if (aliveRoles.length === 1) return { winner: aliveRoles.slice(0, 1).join(""), reason: "" };
+    if (aliveRoles.length === 1) return { winner: aliveRoles.slice(0, 1).join(""), reason: "" };
     return null;
   }
 }
@@ -1090,9 +1182,7 @@ async function confirmSuddenDeathChoice() {
   const roles = getAllRolesInRoom().filter(r => !(pub.eliminated && pub.eliminated[r]));
   const allChosen = roles.every(r => pub.suddenChoice && pub.suddenChoice[r] && pub.suddenChoice[r] !== -1);
 
-  if (allChosen) {
-    await resolveSuddenDeathAll(pub.suddenChoice, roles);
-  }
+  if (allChosen) await resolveSuddenDeathAll(pub.suddenChoice, roles);
   isProcessingAction = false;
 }
 
@@ -1123,9 +1213,7 @@ async function resolveSuddenDeathAll(choicesMap, activeRoles) {
     await db.ref("rooms/" + roomCode + "/private/" + r).set(decks[r]);
     pubUpdates["slots/" + r] = decks[r].map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
     pubUpdates["suddenChoice/" + r] = -1;
-    if (newlyEliminated[r]) {
-      pubUpdates["eliminated/" + r] = true;
-    }
+    if (newlyEliminated[r]) pubUpdates["eliminated/" + r] = true;
   }
 
   const simulatedElim = Object.assign({}, publicData.eliminated || {}, newlyEliminated);
@@ -1170,37 +1258,101 @@ async function healKingsAfterRound() {
 }
 
 function showGameOver() {
+  if (hasSurrenderedThisMatch) return;
   clearInterval(nightTimerInterval);
   showScreen("gameover");
   const iconEl = document.getElementById("resultIcon");
   const titleEl = document.getElementById("resultTitle");
   const reasonEl = document.getElementById("resultReason");
 
-  const amIWinner = (publicData.winner === myRole) ||
-    (publicData.winner === "teamA" && (myRole === "p1" || myRole === "p3")) ||
-    (publicData.winner === "teamB" && (myRole === "p2" || myRole === "p4"));
+  const winVal = String(publicData.winner || "").trim();
+  const amIWinner = (winVal === myRole) ||
+    (winVal === "teamA" && (myRole === "p1" || myRole === "p3")) ||
+    (winVal === "teamB" && (myRole === "p2" || myRole === "p4"));
 
   if (!matchStatRecorded && playerProfile) {
     matchStatRecorded = true;
-    if (publicData.winner === "both_kings_draw") playerProfile.draws += 1;
-    else if (amIWinner) playerProfile.wins += 1;
-    else playerProfile.losses += 1;
+    if (winVal === "both_kings_draw") {
+      playerProfile.draws += 1;
+      lastMatchResultForMe = "draw";
+    } else if (amIWinner) {
+      playerProfile.wins += 1;
+      lastMatchResultForMe = "win";
+    } else {
+      playerProfile.losses += 1;
+      lastMatchResultForMe = "lose";
+    }
     saveProfileData();
+    db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update(buildMyPlayerMeta(true, "waiting"));
   }
 
-  if (publicData.winner === "both_kings_draw") {
+  if (winVal === "both_kings_draw") {
     iconEl.textContent = "⚖️👑";
     titleEl.textContent = "تعادل ملحمي!";
     reasonEl.textContent = publicData.winReason || pickRandomMsg(ENDGAME_MESSAGES.bothKingsDraw);
   } else if (amIWinner) {
     iconEl.textContent = "🏆";
     titleEl.textContent = "لقد فزت بالمباراة!";
-    reasonEl.textContent = pickRandomMsg(ENDGAME_MESSAGES.win);
+    reasonEl.textContent = publicData.winReason || pickRandomMsg(ENDGAME_MESSAGES.win);
   } else {
     iconEl.textContent = "💀";
     titleEl.textContent = "لقد خسرت المباراة!";
     reasonEl.textContent = pickRandomMsg(ENDGAME_MESSAGES.lose);
   }
+
+  const rematchBtn = document.getElementById("btnRematch");
+  rematchBtn.disabled = false;
+  rematchBtn.textContent = "⚔️ قبول التحدي / لعب مرة أخرى";
+  updateRematchLivePanel();
+}
+
+function updateRematchLivePanel() {
+  const listEl = document.getElementById("rematchPlayersStatusList");
+  const msgEl = document.getElementById("rematchDynamicMessage");
+  if (!listEl || !msgEl || !metaData?.players) return;
+
+  listEl.innerHTML = "";
+  const roles = getAllRolesInRoom();
+  const players = metaData.players;
+  let dynamicNote = "";
+
+  roles.forEach(r => {
+    const p = players[r];
+    if (!p) return;
+    const row = document.createElement("div");
+    row.className = "rematch-player-row";
+
+    let badgeClass = "waiting";
+    let badgeText = "يفكر... ⏳";
+    if (!p.connected || p.rematchStatus === "left") {
+      badgeClass = "left";
+      badgeText = "خرج للقائمة الرئيسية 🚪";
+    } else if (p.rematchStatus === "ready") {
+      badgeClass = "ready";
+      badgeText = "يريد إعادة اللعب ⚔️";
+    }
+
+    row.innerHTML = '<span>' + p.name + '</span><span class="status-pill-rematch ' + badgeClass + '">' + badgeText + '</span>';
+    listEl.appendChild(row);
+
+    if (r !== myRole) {
+      const fullTitle = (p.rank || "") + " " + p.name;
+      if (!p.connected || p.rematchStatus === "left") {
+        if (lastMatchResultForMe === "win") {
+          dynamicNote = "لقد هرب " + fullTitle + " من ساحة المعركة خوفاً من جبروتك وقوتك!";
+        } else if (lastMatchResultForMe === "lose") {
+          dynamicNote = "لقد ترك " + fullTitle + " أرض المعركة بعد هزيمتك الفادحة! لا تدعه يهرب منك حتى تنتقم.";
+        } else {
+          dynamicNote = "غادر " + fullTitle + " الميدان وعاد إلى قلعته.";
+        }
+      } else if (p.rematchStatus === "ready") {
+        dynamicNote = fullTitle + " يود استكمال سلسلة الحروب للقضاء عليك! هل تقبل التحدي؟";
+      }
+    }
+  });
+
+  if (!dynamicNote) dynamicNote = "في انتظار قرار القادة لخوض معركة جديدة...";
+  msgEl.textContent = dynamicNote;
 }
 
 document.getElementById("btnRematch").onclick = async function() {
@@ -1211,15 +1363,15 @@ document.getElementById("btnRematch").onclick = async function() {
   previousPhase = null;
   mySuddenChoice = null;
   matchStatRecorded = false;
-  isWaitingRematch = true;
+  hasSurrenderedThisMatch = false;
 
-  document.getElementById("rematchQuote").textContent = pickRandomMsg(REMATCH_QUOTES);
-  showScreen("rematch-wait");
+  this.disabled = true;
+  this.textContent = "⏳ تم قبول التحدي... بانتظار الخصم";
 
   await db.ref("rooms/" + roomCode + "/private/" + myRole).set(newDeck);
   await db.ref("rooms/" + roomCode + "/spyReveals/" + myRole).set(null);
   await db.ref("rooms/" + roomCode + "/public/slots/" + myRole).set(newPublicSlots);
-  await db.ref("rooms/" + roomCode + "/meta/players/" + myRole + "/rematchReady").set(true);
+  await db.ref("rooms/" + roomCode + "/meta/players/" + myRole + "/rematchStatus").set("ready");
 };
 
 async function resetRoomForNewMatch() {
@@ -1241,7 +1393,7 @@ async function resetRoomForNewMatch() {
     spiedInit[r] = -1;
     suddenInit[r] = -1;
     elimInit[r] = false;
-    playerResetUpdates[r + "/rematchReady"] = false;
+    playerResetUpdates[r + "/rematchStatus"] = "none";
   });
 
   await db.ref("rooms/" + roomCode + "/public").update({
@@ -1262,8 +1414,8 @@ async function resetRoomForNewMatch() {
   });
   await db.ref("rooms/" + roomCode + "/meta/players").update(playerResetUpdates);
 }
+
 document.getElementById("tipsBanner").onclick = rotateGameTip;
-document.getElementById("btnBackHomeFromSurrender").onclick = () => location.reload();
 
 document.getElementById("btnSurrenderFlag").onclick = function() {
   document.getElementById("surrenderConfirmMsg").textContent = pickRandomMsg(SURRENDER_CONFIRM_QUOTES);
@@ -1276,11 +1428,13 @@ document.getElementById("btnCancelSurrender").onclick = function() {
 
 document.getElementById("btnConfirmSurrender").onclick = async function() {
   document.getElementById("surrenderModal").classList.add("hidden");
+  hasSurrenderedThisMatch = true;
   clearInterval(nightTimerInterval);
 
   if (!matchStatRecorded && playerProfile) {
     matchStatRecorded = true;
     playerProfile.losses += 1;
+    playerProfile.surrenders = (playerProfile.surrenders || 0) + 1;
     saveProfileData();
   }
 
@@ -1288,6 +1442,7 @@ document.getElementById("btnConfirmSurrender").onclick = async function() {
   showScreen("surrender");
 
   if (roomCode && myRole && publicData && !publicData.winner) {
+    await db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update(buildMyPlayerMeta(true, "left"));
     await db.ref("rooms/" + roomCode + "/public").transaction(currentPub => {
       if (!currentPub || currentPub.winner) return;
       if (!currentPub.eliminated) currentPub.eliminated = {};
@@ -1297,7 +1452,7 @@ document.getElementById("btnConfirmSurrender").onclick = async function() {
       const winCheck = evaluateWinnerAfterElimination(currentPub);
       if (winCheck) {
         currentPub.winner = winCheck.winner;
-        currentPub.winReason = winCheck.reason;
+        currentPub.winReason = playerProfile.name + " رفع الراية البيضاء وهرب من المعركة!";
       } else if (currentPub.turn === myRole) {
         currentPub.turn = getNextActiveRole(myRole);
       }
