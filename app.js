@@ -370,6 +370,7 @@ auth.onAuthStateChanged(user => {
   if (user) {
     currentUser = user;
     document.getElementById("homeError").textContent = "";
+        tryResumeSessionOnLoad();
   }
 });
 function buildMyPlayerMeta(connectedState, rematchState) {
@@ -769,6 +770,7 @@ document.getElementById("btnCopyCode").onclick = function() {
 };
 
 async function leaveRoomToHome(markDeclined) {
+    clearActiveSession();
   if (!isSoloBotMode && roomCode && myRole) {
     try {
       await db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update({
@@ -816,11 +818,27 @@ function listenToRoom() {
   if (listenersAttached) return;
   listenersAttached = true;
 
-  db.ref("rooms/" + roomCode + "/meta").on("value", snap => {
+    db.ref("rooms/" + roomCode + "/meta").on("value", snap => {
     metaData = snap.val();
     if (!metaData) return;
     updateLobbyUI();
     updateRematchLivePanel();
+
+    const oppObj = metaData.players?.[viewedOppRole];
+    if (oppObj && metaData.status === "playing" && !publicData?.winner) {
+      const oppDot = document.getElementById("gameOppStatus");
+      if (oppDot) {
+        oppDot.classList.toggle("online", Boolean(oppObj.connected));
+        oppDot.classList.toggle("offline", !oppObj.connected);
+      }
+      if (lastOppConnectedState && !oppObj.connected) {
+        showPigeonAlert(pickRandomMsg(OPP_DISCONNECT_MSGS), false, 4500);
+      } else if (!lastOppConnectedState && oppObj.connected) {
+        showPigeonAlert("🕊️ عاد الحمام الزاجل للخصم! " + oppObj.name + " متصل الآن.", true, 3000);
+      }
+      lastOppConnectedState = Boolean(oppObj.connected);
+    }
+
 
     const players = metaData.players || {};
     const roles = getAllRolesInRoom();
@@ -1902,3 +1920,120 @@ function triggerHealAnimationOnMyKing(kingSlotIndex) {
   targetEl.appendChild(healBadge);
   setTimeout(() => healBadge.remove(), 1050);
 }
+const ACTIVE_SESSION_KEY = "cardwar_active_session_v1";
+
+function saveActiveSession(code, role) {
+  if (!code || code === "SOLO_BOT") return;
+  localStorage.setItem(ACTIVE_SESSION_KEY, JSON.stringify({
+    roomCode: code,
+    myRole: role,
+    savedAt: Date.now()
+  }));
+}
+
+function clearActiveSession() {
+  localStorage.removeItem(ACTIVE_SESSION_KEY);
+}
+
+const MY_DISCONNECT_MSGS = new Array(
+  "🕊️ الحمام الزاجل بطيء عندك! ضعف في الشبكة لديك، جاري استعادة الاتصال...",
+  "🕊️ انقطع الخيط بينك وبين جنودك! الحمام الزاجل يواجه رياحاً عاتية عندك...",
+  "🕊️ إشاراتك لا تصل إلى ساحة القتال! تأكد من اتصالك بالإنترنت..."
+);
+
+const OPP_DISCONNECT_MSGS = new Array(
+  "🕊️ الحمام الزاجل للخصم تاه في العاصفة! (الخصم فقد الاتصال مؤقتاً)",
+  "🕊️ انقطع الحمام الزاجل عند خصمك! يبدو أن الشبكة خذلته في أرض المعركة...",
+  "🕊️ الخصم غادر أو سقطت شبكته! الحمام الزاجل لا يجد أحداً في قلعته..."
+);
+
+let wasMyConnectionLost = false;
+let lastOppConnectedState = true;
+
+function showPigeonAlert(text, isSuccess, durationMs) {
+  const el = document.getElementById("pigeonStatusBanner");
+  if (!el) return;
+  el.textContent = text;
+  el.classList.remove("hidden", "online-back");
+  if (isSuccess) el.classList.add("online-back");
+  if (durationMs) {
+    setTimeout(() => el.classList.add("hidden"), durationMs);
+  }
+}
+
+db.ref(".info/connected").on("value", snap => {
+  const connected = snap.val() === true;
+  if (!connected && roomCode && !isSoloBotMode) {
+    wasMyConnectionLost = true;
+    showPigeonAlert(pickRandomMsg(MY_DISCONNECT_MSGS), false, 0);
+  } else if (connected && wasMyConnectionLost) {
+    wasMyConnectionLost = false;
+    showPigeonAlert("🕊️ عاد الحمام الزاجل محملاً بالأوامر! تم استعادة اتصالك.", true, 3500);
+  }
+});
+
+document.getElementById("btnCloseReconnectModal").onclick = () => {
+  document.getElementById("reconnectResultModal").classList.add("hidden");
+};
+
+async function tryResumeSessionOnLoad() {
+  const raw = localStorage.getItem(ACTIVE_SESSION_KEY);
+  if (!raw || !playerProfile) return;
+
+  let sess = null;
+  try { sess = JSON.parse(raw); } catch (e) { clearActiveSession(); return; }
+  if (!sess || !sess.roomCode || !sess.myRole) { clearActiveSession(); return; }
+
+  const awaySeconds = Math.max(1, Math.floor((Date.now() - (sess.savedAt || Date.now())) / 1000));
+  const [metaSnap, pubSnap] = await Promise.all([
+    db.ref("rooms/" + sess.roomCode + "/meta").get(),
+    db.ref("rooms/" + sess.roomCode + "/public").get()
+  ]);
+
+  if (!metaSnap.exists() || !pubSnap.exists()) {
+    clearActiveSession();
+    document.getElementById("reconnectResultMsg").textContent =
+      "🕊️ سبت المعركة ورحت فين؟ الغرفة لم تعد موجودة بعد غيابك (" + awaySeconds + " ثانية)!";
+    document.getElementById("reconnectResultModal").classList.remove("hidden");
+    return;
+  }
+
+  const meta = metaSnap.val();
+  const pub = pubSnap.val();
+  const oppRole = sess.myRole === "p1" ? "p2" : "p1";
+  const oppPlayer = meta.players?.[oppRole];
+
+  if (pub.winner || meta.status === "finished") {
+    clearActiveSession();
+    const msg = awaySeconds > 45
+      ? "💥 الدنيا اتدشملت هنا في غيابك يا ملك! غبت " + awaySeconds + " ثانية وانتهت الحرب بالفعل."
+      : "💀 الطرف التاني مات وهو ينتظرك أو حسمت المعركة أثناء تحديثك للصفحة!";
+    document.getElementById("reconnectResultMsg").textContent = msg;
+    document.getElementById("reconnectResultModal").classList.remove("hidden");
+    return;
+  }
+
+  if (oppPlayer && oppPlayer.rematchStatus === "left") {
+    clearActiveSession();
+    document.getElementById("reconnectResultMsg").textContent =
+      "🏃 الطرف التاني زهق من انتظارك وغادر ساحة المعركة بعد أن تركته " + awaySeconds + " ثانية!";
+    document.getElementById("reconnectResultModal").classList.remove("hidden");
+    return;
+  }
+
+  // المباراة لا تزال شغالة والخصم موجود -> استرداد فوري للجيم!
+  roomCode = sess.roomCode;
+  myRole = sess.myRole;
+  viewedOppRole = oppRole;
+  isSoloBotMode = false;
+  setupPresence();
+  listenToRoom();
+  showScreen(meta.status === "playing" ? "game" : "lobby");
+  showPigeonAlert("⚔️ تم إعادتك إلى ساحة المعركة فوراً!", true, 3000);
+}
+
+window.addEventListener("beforeunload", () => {
+  if (roomCode && myRole && !isSoloBotMode && !hasSurrenderedThisMatch) {
+    saveActiveSession(roomCode, myRole);
+  }
+});
