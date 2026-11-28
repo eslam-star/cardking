@@ -327,3 +327,8 @@ input {
   border-color: #a855f7 !important;
   box-shadow: 0 0 12px #a855f7;
 }
+.card-slot.targetable {
+  border: 2px solid #ef4444 !important;
+  box-shadow: 0 0 14px rgba(239, 68, 68, 0.85) !important;
+  cursor: pointer;
+}
