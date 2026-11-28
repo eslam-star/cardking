@@ -91,11 +91,7 @@ auth.onAuthStateChanged(user => {
 });
 
 function generateDeck() {
-  const combatPool = ["soldier", "knight", "bishop"];
-  const deck = ["king", "minister", "spy"];
-  for (let i = 0; i < 5; i++) {
-    deck.push(combatPool[Math.floor(Math.random() * combatPool.length)]);
-  }
+  const deck = new Array("king", "minister", "spy", "bishop", "knight", "knight", "soldier", "soldier");
   for (let i = deck.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [deck[i], deck[j]] = [deck[j], deck[i]];
@@ -109,6 +105,7 @@ function generateDeck() {
     alive: true
   }));
 }
+
 document.getElementById("btnCreateRoom").onclick = async function() {
   const errEl = document.getElementById("homeError");
   if (!currentUser) {
@@ -305,6 +302,33 @@ function updateConnectionUI() {
   const oppConnected = metaData[oppRole + "Connected"];
   document.getElementById("gameOppStatus").className = "dot " + (oppConnected ? "online" : "offline");
 }
+const ENDGAME_MESSAGES = {
+  win: new Array(
+    "سقط ملك الخصم تحت أقدام جيشك! المجد لعرشك الجديد.",
+    "ضربة قاضية أطاحت بتاج العدو! النصر حليفك اليوم.",
+    "بذكاء القادة وشجاعة الفرسان، حسمت المعركة وأسقطت الملك!",
+    "انهارت دفاعات الخصم وسقط ملكه صريعاً في ساحة القتال!"
+  ),
+  lose: new Array(
+    "لقد سقط ملكك في المعركة! انتهت مملكتك اليوم.",
+    "اخترق العدو صفوفك وأطاح بملكك... حظاً أوفر في المعركة القادمة.",
+    "تلقى ملكك ضربة قاتلة! خيم الحزن على أرجاء المملكة.",
+    "لم تصمد دفاعاتك أمام هجوم الخصم وسقط التاج!"
+  ),
+  bothKingsDraw: new Array(
+    "لقد قضيت على ملك الخصم، لكن التكلفة كانت التضحية بملكك... سيغضب الشعب منك كثيراً!",
+    "سقط الملكان في نفس اللحظة! نصرٌ بطعم الهزيمة لن يغفره لك التاريخ.",
+    "تبادلتما الضربات القاضية وسقط العرشان معاً! نهاية مأساوية للمملكة.",
+    "دمرت ملك العدو، لكن شعبك الآن بلا ملك يقوده... تعادلٌ دامٍ!"
+  )
+};
+
+function pickRandomMsg(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+let mySuddenChoice = null;
+
 function getValidTargetsForCard(attackerIdx, attackerCard) {
   const oppSlots = publicData[oppRole + "Slots"] || new Array();
   const range = GAME_CONFIG.CARDS[attackerCard.type].range;
@@ -322,10 +346,9 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   }
 
   if (range === "column") {
-    const myVisualCol = attackerIdx % 4;
-    const oppTargetCol = 3 - myVisualCol;
-    const oppFrontIdx = oppTargetCol;
-    const oppBackIdx = oppTargetCol + 4;
+    const col = attackerIdx % 4;
+    const oppFrontIdx = col;
+    const oppBackIdx = col + 4;
     if (oppSlots[oppFrontIdx] && oppSlots[oppFrontIdx].alive) return new Array(oppFrontIdx);
     if (oppSlots[oppBackIdx] && oppSlots[oppBackIdx].alive) return new Array(oppBackIdx);
     return new Array();
@@ -335,7 +358,40 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
 
 function handlePhaseAndTimer() {
   const isNight = publicData.phase === "night";
+  const isSudden = publicData.phase === "sudden_death";
   document.body.className = isNight ? "night-theme" : "day-theme";
+
+  const nightCtrl = document.getElementById("nightControls");
+  const dayCtrl = document.getElementById("dayControls");
+
+  if (isSudden) {
+    clearInterval(nightTimerInterval);
+    spyMode = false;
+    nightCtrl.classList.add("hidden");
+    dayCtrl.classList.remove("hidden");
+
+    document.getElementById("phaseBadge").textContent = "⚡ جولة حاسمة";
+    document.getElementById("roundCounter").textContent = "ضربة الموت المفاجئ";
+    document.getElementById("myAttacksLeft").textContent = "∞";
+
+    const myLocked = publicData[myRole + "SuddenChoice"] !== undefined && publicData[myRole + "SuddenChoice"] !== null && publicData[myRole + "SuddenChoice"] !== -1;
+    const oppLocked = publicData[oppRole + "SuddenChoice"] !== undefined && publicData[oppRole + "SuddenChoice"] !== null && publicData[oppRole + "SuddenChoice"] !== -1;
+
+    const spyBtn = document.getElementById("btnUseSpy");
+    spyBtn.disabled = myLocked || mySuddenChoice === null;
+    spyBtn.textContent = myLocked ? "⏳ تم التأكيد... بانتظار الخصم" : "⚡ تأكيد الاختيار القاتل";
+
+    const eventNote = publicData.lastEventMsg ? " (" + publicData.lastEventMsg + ")" : "";
+    if (myLocked) {
+      document.getElementById("turnBanner").textContent = "تم تثبيت هدفك! في انتظار تأكيد الخصم...";
+    } else if (oppLocked) {
+      document.getElementById("turnBanner").textContent = "⚡ الخصم جاهز! اختر كارتاً للخصم واضغط تأكيد" + eventNote;
+    } else {
+      document.getElementById("turnBanner").textContent = "⚡ الجولة الحاسمة: اختر كارتاً من الخصم لتدميره فوراً" + eventNote;
+    }
+    return;
+  }
+
   document.getElementById("phaseBadge").textContent = isNight ? "🌙 الليل" : "☀️ النهار";
 
   const totalAttacksInRound = GAME_CONFIG.ATTACKS_PER_ROUND * 2;
@@ -345,9 +401,6 @@ function handlePhaseAndTimer() {
   document.getElementById("roundCounter").textContent =
     "جولة " + publicData.round + "/" + GAME_CONFIG.TOTAL_ROUNDS + " | هجمة " + currentAttackNum + "/" + totalAttacksInRound;
   document.getElementById("myAttacksLeft").textContent = publicData[myRole + "AttacksLeft"];
-
-  const nightCtrl = document.getElementById("nightControls");
-  const dayCtrl = document.getElementById("dayControls");
 
   if (isNight) {
     spyMode = false;
@@ -420,7 +473,11 @@ document.getElementById("btnReady").onclick = async function() {
   playTone(currentReady ? 300 : 440, "sine", 0.15);
 };
 
-document.getElementById("btnUseSpy").onclick = function() {
+document.getElementById("btnUseSpy").onclick = async function() {
+  if (publicData.phase === "sudden_death") {
+    await confirmSuddenDeathChoice();
+    return;
+  }
   if (publicData.turn !== myRole || publicData[myRole + "SpyUsed"]) return;
   spyMode = !spyMode;
   selectedSlot = null;
@@ -437,12 +494,15 @@ function renderGameBoard() {
 
   const oppPublicSlots = publicData[oppRole + "Slots"] || new Array();
   const isNight = publicData.phase === "night";
+  const isSudden = publicData.phase === "sudden_death";
   const isMyTurn = publicData.turn === myRole;
 
   let validTargets = new Array();
-  if (!isNight && isMyTurn && selectedSlot !== null && !spyMode) {
+  if (!isNight && !isSudden && isMyTurn && selectedSlot !== null && !spyMode) {
     validTargets = getValidTargetsForCard(selectedSlot, myPrivateCards[selectedSlot]);
   }
+
+  const myLockedSudden = isSudden && publicData[myRole + "SuddenChoice"] !== undefined && publicData[myRole + "SuddenChoice"] !== null && publicData[myRole + "SuddenChoice"] !== -1;
 
   const oppDisplayOrder = new Array(7, 6, 5, 4, 3, 2, 1, 0);
   oppDisplayOrder.forEach((idx) => {
@@ -453,7 +513,7 @@ function renderGameBoard() {
     cardEl.className = "card-slot";
     if (!slotData.alive) cardEl.classList.add("dead");
 
-    const knownType = (!isNight && spyReveals && spyReveals[idx]) ? spyReveals[idx] : null;
+    const knownType = (!isNight && !isSudden && spyReveals && spyReveals[idx]) ? spyReveals[idx] : null;
 
     if (!slotData.alive) {
       const deadInfo = (slotData.deadType && GAME_CONFIG.CARDS[slotData.deadType]) ? GAME_CONFIG.CARDS[slotData.deadType] : null;
@@ -471,24 +531,36 @@ function renderGameBoard() {
       cardEl.innerHTML = "";
     }
 
-    if (!isNight && isMyTurn && slotData.alive) {
-      if (spyMode) {
-        cardEl.classList.add("spy-target");
-        cardEl.onclick = () => executeSpyReveal(idx);
-      } else if (selectedSlot !== null && validTargets.includes(idx)) {
+    if (slotData.alive) {
+      if (isSudden && !myLockedSudden) {
         cardEl.classList.add("targetable");
-        cardEl.onclick = () => executeAttack(selectedSlot, idx);
+        if (mySuddenChoice === idx) cardEl.classList.add("selected");
+        cardEl.onclick = () => {
+          mySuddenChoice = (mySuddenChoice === idx) ? null : idx;
+          playTone(350, "sine", 0.08);
+          handlePhaseAndTimer();
+          renderGameBoard();
+        };
+      } else if (!isNight && !isSudden && isMyTurn) {
+        if (spyMode) {
+          cardEl.classList.add("spy-target");
+          cardEl.onclick = () => executeSpyReveal(idx);
+        } else if (selectedSlot !== null && validTargets.includes(idx)) {
+          cardEl.classList.add("targetable");
+          cardEl.onclick = () => executeAttack(selectedSlot, idx);
+        }
       }
     }
     oppGrid.appendChild(cardEl);
   });
-  const oppSpiedMySlot = (!isNight && typeof publicData[oppRole + "SpiedTarget"] === "number") ? publicData[oppRole + "SpiedTarget"] : -1;
+
+  const oppSpiedMySlot = (!isNight && !isSudden && typeof publicData[oppRole + "SpiedTarget"] === "number") ? publicData[oppRole + "SpiedTarget"] : -1;
 
   myPrivateCards.forEach((card, idx) => {
     const cardEl = document.createElement("div");
     cardEl.className = "card-slot";
     if (!card.alive) cardEl.classList.add("dead");
-    if (selectedSlot === idx) cardEl.classList.add("selected");
+    if (!isSudden && selectedSlot === idx) cardEl.classList.add("selected");
     if (oppSpiedMySlot === idx && card.alive) cardEl.classList.add("spied-on-me");
 
     const info = GAME_CONFIG.CARDS[card.type];
@@ -498,7 +570,7 @@ function renderGameBoard() {
     cardEl.innerHTML = '<div class="card-icon">' + info.icon + '</div><div class="card-name">' + info.name + spyTag + '</div><div class="card-stats">⚔️' + card.dmg + ' | ❤️' + card.hp + '</div><div class="hp-bar-bg"><div class="hp-bar-fill" style="width:' + hpPct + '%"></div></div>';
 
     cardEl.onclick = () => {
-      if (!card.alive || isProcessingAction) return;
+      if (!card.alive || isProcessingAction || isSudden) return;
       if (isNight) {
         if (publicData[myRole + "Ready"]) return;
         if (selectedSlot === null) {
@@ -519,6 +591,87 @@ function renderGameBoard() {
     };
     myGrid.appendChild(cardEl);
   });
+}
+async function confirmSuddenDeathChoice() {
+  if (isProcessingAction || mySuddenChoice === null) return;
+  isProcessingAction = true;
+
+  const chosenIdx = mySuddenChoice;
+  await db.ref("rooms/" + roomCode + "/public").update({
+    [myRole + "SuddenChoice"]: chosenIdx
+  });
+  playTone(500, "triangle", 0.15);
+
+  const pubSnap = await db.ref("rooms/" + roomCode + "/public").get();
+  const pub = pubSnap.val();
+  const p1Choice = pub.p1SuddenChoice;
+  const p2Choice = pub.p2SuddenChoice;
+
+  if (p1Choice !== undefined && p1Choice !== null && p1Choice !== -1 &&
+      p2Choice !== undefined && p2Choice !== null && p2Choice !== -1) {
+    await resolveSuddenDeathSimultaneous(p1Choice, p2Choice);
+  }
+  isProcessingAction = false;
+}
+
+async function resolveSuddenDeathSimultaneous(p1TargetIdx, p2TargetIdx) {
+  const p1Snap = await db.ref("rooms/" + roomCode + "/private/p1").get();
+  const p2Snap = await db.ref("rooms/" + roomCode + "/private/p2").get();
+  const p1Deck = p1Snap.val();
+  const p2Deck = p2Snap.val();
+
+  const p2CardHit = p2Deck[p1TargetIdx];
+  const p1CardHit = p1Deck[p2TargetIdx];
+
+  let p2KingKilled = false;
+  let p1KingKilled = false;
+  let killedNames = new Array();
+
+  if (p2CardHit && p2CardHit.alive) {
+    p2CardHit.hp = 0;
+    p2CardHit.alive = false;
+    killedNames.push(GAME_CONFIG.CARDS[p2CardHit.type].name);
+    if (p2CardHit.type === "king") p2KingKilled = true;
+  }
+
+  if (p1CardHit && p1CardHit.alive) {
+    p1CardHit.hp = 0;
+    p1CardHit.alive = false;
+    killedNames.push(GAME_CONFIG.CARDS[p1CardHit.type].name);
+    if (p1CardHit.type === "king") p1KingKilled = true;
+  }
+
+  await db.ref("rooms/" + roomCode + "/private/p1").set(p1Deck);
+  await db.ref("rooms/" + roomCode + "/private/p2").set(p2Deck);
+
+  const p1PubSlots = p1Deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+  const p2PubSlots = p2Deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
+
+  let winner = null;
+  let winReason = "";
+
+  if (p1KingKilled && p2KingKilled) {
+    winner = "both_kings_draw";
+    winReason = pickRandomMsg(ENDGAME_MESSAGES.bothKingsDraw);
+  } else if (p2KingKilled) {
+    winner = "p1";
+    winReason = "";
+  } else if (p1KingKilled) {
+    winner = "p2";
+    winReason = "";
+  }
+
+  mySuddenChoice = null;
+  await db.ref("rooms/" + roomCode + "/public").update({
+    p1Slots: p1PubSlots,
+    p2Slots: p2PubSlots,
+    p1SuddenChoice: -1,
+    p2SuddenChoice: -1,
+    lastEventMsg: killedNames.length > 0 ? "سقط: " + killedNames.join(" و ") : "",
+    winner: winner,
+    winReason: winReason
+  });
+  playTone(180, "sawtooth", 0.3);
 }
 
 async function swapMyCards(idx1, idx2) {
@@ -589,6 +742,7 @@ async function executeSpyReveal(targetIdx) {
   handlePhaseAndTimer();
   renderGameBoard();
 }
+
 async function executeAttack(attackerIdx, targetIdx) {
   if (isProcessingAction || publicData.turn !== myRole) return;
   const attacker = myPrivateCards[attackerIdx];
@@ -605,7 +759,6 @@ async function executeAttack(attackerIdx, targetIdx) {
 
   target.hp = Math.max(0, target.hp - attacker.dmg);
   let winner = null;
-  let winReason = "";
   let eventMsg = "";
 
   if (target.hp === 0) {
@@ -614,7 +767,6 @@ async function executeAttack(attackerIdx, targetIdx) {
     eventMsg = "تم تدمير: " + killedName;
     if (target.type === "king") {
       winner = myRole;
-      winReason = "تم القضاء على ملك الخصم!";
     }
   }
 
@@ -634,7 +786,6 @@ async function executeAttack(attackerIdx, targetIdx) {
     currentPub.lastEventMsg = eventMsg;
     if (winner) {
       currentPub.winner = winner;
-      currentPub.winReason = winReason;
       return currentPub;
     }
     if (currentPub.p1AttacksLeft === 0 && currentPub.p2AttacksLeft === 0 && currentPub.round < GAME_CONFIG.TOTAL_ROUNDS) {
@@ -656,8 +807,10 @@ async function executeAttack(attackerIdx, targetIdx) {
 function advanceTurnOrRound(currentPub) {
   if (currentPub.p1AttacksLeft === 0 && currentPub.p2AttacksLeft === 0) {
     if (currentPub.round >= GAME_CONFIG.TOTAL_ROUNDS) {
-      currentPub.winner = "draw";
-      currentPub.winReason = "انتهت الجولات الخمس دون سقوط أي ملك!";
+      currentPub.phase = "sudden_death";
+      currentPub.p1SuddenChoice = -1;
+      currentPub.p2SuddenChoice = -1;
+      currentPub.lastEventMsg = "";
       return currentPub;
     }
     currentPub.round += 1;
@@ -703,9 +856,23 @@ async function healKingsAfterRound() {
 function showGameOver() {
   clearInterval(nightTimerInterval);
   showScreen("gameover");
-  document.getElementById("resultIcon").textContent = publicData.winner === "draw" ? "🤝" : (publicData.winner === myRole ? "🏆" : "💀");
-  document.getElementById("resultTitle").textContent = publicData.winner === "draw" ? "تعادل!" : (publicData.winner === myRole ? "لقد فزت!" : "لقد خسرت!");
-  document.getElementById("resultReason").textContent = publicData.winReason;
+  const iconEl = document.getElementById("resultIcon");
+  const titleEl = document.getElementById("resultTitle");
+  const reasonEl = document.getElementById("resultReason");
+
+  if (publicData.winner === "both_kings_draw") {
+    iconEl.textContent = "⚖️👑";
+    titleEl.textContent = "تعادل ملحمي!";
+    reasonEl.textContent = publicData.winReason || pickRandomMsg(ENDGAME_MESSAGES.bothKingsDraw);
+  } else if (publicData.winner === myRole) {
+    iconEl.textContent = "🏆";
+    titleEl.textContent = "لقد فزت بالمباراة!";
+    reasonEl.textContent = pickRandomMsg(ENDGAME_MESSAGES.win);
+  } else {
+    iconEl.textContent = "💀";
+    titleEl.textContent = "لقد خسرت المباراة!";
+    reasonEl.textContent = pickRandomMsg(ENDGAME_MESSAGES.lose);
+  }
 }
 
 document.getElementById("btnRematch").onclick = async function() {
@@ -714,6 +881,7 @@ document.getElementById("btnRematch").onclick = async function() {
   spyReveals = {};
   previousTurn = null;
   previousPhase = null;
+  mySuddenChoice = null;
   await db.ref("rooms/" + roomCode + "/private/" + myRole).set(newDeck);
   await db.ref("rooms/" + roomCode + "/spyReveals").set(null);
   if (myRole === "p1") {
@@ -723,6 +891,7 @@ document.getElementById("btnRematch").onclick = async function() {
       p1NightMovedSlots: new Array(), p2NightMovedSlots: new Array(),
       p1AttacksLeft: GAME_CONFIG.ATTACKS_PER_ROUND, p2AttacksLeft: GAME_CONFIG.ATTACKS_PER_ROUND,
       p1SpyUsed: false, p2SpyUsed: false, p1SpiedTarget: -1, p2SpiedTarget: -1,
+      p1SuddenChoice: -1, p2SuddenChoice: -1,
       lastEventMsg: "", p1Slots: newPublicSlots, winner: null, winReason: ""
     });
   } else {
@@ -730,3 +899,4 @@ document.getElementById("btnRematch").onclick = async function() {
   }
   showScreen("game");
 };
+
