@@ -484,7 +484,11 @@ function listenToRoom() {
   db.ref("rooms/" + roomCode + "/public").on("value", snap => {
     publicData = snap.val();
     if (!publicData) return;
-    if (publicData.winner) { showGameOver(); return; }
+       const meWaitingRematch = Boolean(metaData?.players?.[myRole]?.rematchReady);
+    if (publicData.winner) {
+      if (!meWaitingRematch) showGameOver();
+      return;
+    }
 
     if (publicData.phase === "day" && publicData.turn === myRole) {
       if (previousTurn !== myRole || previousPhase === "night") {
@@ -989,7 +993,7 @@ function evaluateWinnerAfterElimination(pub) {
     return null;
   } else {
     if (aliveRoles.length === 0) return { winner: "both_kings_draw", reason: pickRandomMsg(ENDGAME_MESSAGES.bothKingsDraw) };
-    if (aliveRoles.length === 1) return { winner: aliveRoles, reason: "" };
+    if (aliveRoles.length === 1) return { winner: aliveRoles.at(0), reason: "" };
     return null;
   }
 }
