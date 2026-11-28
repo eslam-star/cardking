@@ -229,6 +229,7 @@ let previousTurn = null;
 let previousPhase = null;
 let mySuddenChoice = null;
 let matchStatRecorded = false;
+let isWaitingRematch = false;
 
 auth.signInAnonymously().catch(err => {
   document.getElementById("homeError").textContent = "خطأ اتصال: " + err.message;
@@ -465,6 +466,7 @@ function listenToRoom() {
 
     if (metaData.status === "playing" && !publicData?.winner) {
       const meRematching = players[myRole] && players[myRole].rematchReady;
+         if (!meRematching) isWaitingRematch = false;
       if (!meRematching && !document.getElementById("screen-game").classList.contains("active")) {
         showScreen("game");
       }
@@ -485,8 +487,8 @@ function listenToRoom() {
     publicData = snap.val();
     if (!publicData) return;
        const meWaitingRematch = Boolean(metaData?.players?.[myRole]?.rematchReady);
-    if (publicData.winner) {
-      if (!meWaitingRematch) showGameOver();
+       if (publicData.winner) {
+      if (!isWaitingRematch) showGameOver();
       return;
     }
 
@@ -993,7 +995,7 @@ function evaluateWinnerAfterElimination(pub) {
     return null;
   } else {
     if (aliveRoles.length === 0) return { winner: "both_kings_draw", reason: pickRandomMsg(ENDGAME_MESSAGES.bothKingsDraw) };
-    if (aliveRoles.length === 1) return { winner: aliveRoles.at(0), reason: "" };
+if (aliveRoles.length === 1) return { winner: aliveRoles.slice(0, 1).join(""), reason: "" };
     return null;
   }
 }
@@ -1168,6 +1170,7 @@ document.getElementById("btnRematch").onclick = async function() {
   previousPhase = null;
   mySuddenChoice = null;
   matchStatRecorded = false;
+  isWaitingRematch = true;
 
   document.getElementById("rematchQuote").textContent = pickRandomMsg(REMATCH_QUOTES);
   showScreen("rematch-wait");
