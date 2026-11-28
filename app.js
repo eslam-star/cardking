@@ -2057,7 +2057,21 @@ window.addEventListener("beforeunload", () => {
   if (roomCode && myRole && !isSoloBotMode && !hasSurrenderedThisMatch) {
     saveActiveSession(roomCode, myRole);
   }
-});let lastCinematicPhaseKey = null;
+});let sharedAudioCtx = null;
+function getAudioContext() {
+  if (!sharedAudioCtx) {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) sharedAudioCtx = new AudioCtx();
+  }
+  if (sharedAudioCtx && sharedAudioCtx.state === "suspended") {
+    sharedAudioCtx.resume().catch(() => {});
+  }
+  return sharedAudioCtx;
+}
+
+document.addEventListener("pointerdown", () => getAudioContext(), { once: false });
+
+let lastCinematicPhaseKey = null;
 
 function playCinematicTransition(targetPhase, roundNum) {
   const key = targetPhase + "_" + roundNum;
@@ -2090,57 +2104,57 @@ function playCinematicTransition(targetPhase, roundNum) {
   setTimeout(() => overlay.classList.add("hidden"), 3850);
 }
 
-// 1. محاكاة رياح الصحراء الليلية + نغمات الناي الغامضة (3.6 ثوانٍ)
 function playDesertNightAtmosphere() {
   if (!soundEnabled) return;
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AudioCtx();
+    const ctx = getAudioContext();
+    if (!ctx) return;
     const now = ctx.currentTime;
 
-    // توليد صوت رياح الصحراء عبر ضوضاء مفلترة متموجة
-    const bufferSize = ctx.sampleRate * 3.6;
+    const bufferSize = ctx.sampleRate * 3.5;
     const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
     const data = noiseBuffer.getChannelData(0);
+    let lastOut = 0.0;
     for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
+      const white = Math.random() * 2 - 1;
+      data[i] = (lastOut + (0.04 * white)) / 1.04;
+      lastOut = data[i];
+      data[i] *= 2.5;
     }
 
     const noise = ctx.createBufferSource();
     noise.buffer = noiseBuffer;
 
     const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.Q.value = 4.5;
-    filter.frequency.setValueAtTime(280, now);
-    filter.frequency.linearRampToValueAtTime(520, now + 1.4);
-    filter.frequency.linearRampToValueAtTime(240, now + 3.5);
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(220, now);
+    filter.frequency.linearRampToValueAtTime(420, now + 1.5);
+    filter.frequency.linearRampToValueAtTime(180, now + 3.4);
 
     const windGain = ctx.createGain();
-    windGain.gain.setValueAtTime(0.01, now);
-    windGain.gain.linearRampToValueAtTime(0.18, now + 0.9);
-    windGain.gain.exponentialRampToValueAtTime(0.001, now + 3.5);
+    windGain.gain.setValueAtTime(0.001, now);
+    windGain.gain.linearRampToValueAtTime(0.22, now + 0.8);
+    windGain.gain.exponentialRampToValueAtTime(0.001, now + 3.4);
 
     noise.connect(filter);
     filter.connect(windGain);
     windGain.connect(ctx.destination);
     noise.start(now);
 
-    // نغمات ناي/وتر ليلي عميق (مقام حجازي غامض)
-    const mysticNotes = [
-      { freq: 293.66, start: 0.3, dur: 1.1 }, // D4
-      { freq: 311.13, start: 1.1, dur: 1.0 }, // Eb4
-      { freq: 369.99, start: 1.9, dur: 1.1 }, // F#4
-      { freq: 293.66, start: 2.6, dur: 1.0 }  // D4
-    ];
+    const mysticNotes = new Array(
+      { freq: 293.66, start: 0.3, dur: 1.0 },
+      { freq: 311.13, start: 1.1, dur: 0.9 },
+      { freq: 369.99, start: 1.8, dur: 1.0 },
+      { freq: 293.66, start: 2.5, dur: 1.0 }
+    );
 
     mysticNotes.forEach(n => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
-      osc.type = "sine";
+      osc.type = "triangle";
       osc.frequency.setValueAtTime(n.freq, now + n.start);
       g.gain.setValueAtTime(0.001, now + n.start);
-      g.gain.linearRampToValueAtTime(0.11, now + n.start + 0.25);
+      g.gain.linearRampToValueAtTime(0.09, now + n.start + 0.2);
       g.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
       osc.connect(g);
       g.connect(ctx.destination);
@@ -2150,84 +2164,55 @@ function playDesertNightAtmosphere() {
   } catch (e) {}
 }
 
-// 2. محاكاة زحف الجنود والطبول الحربية + نفير البوق الملكي عند الشروق (3.7 ثوانٍ)
 function playSunriseArmyAndHorn() {
   if (!soundEnabled) return;
   try {
-    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    const ctx = new AudioCtx();
+    const ctx = getAudioContext();
+    if (!ctx) return;
     const now = ctx.currentTime;
 
-    // أ) طبول زحف الجيوش (War March Drums)
-    const drumTimes = [0.0, 0.45, 0.9, 1.35, 1.8, 2.25, 2.7];
+    const drumTimes = new Array(0.0, 0.55, 1.1, 1.65);
     drumTimes.forEach((t, idx) => {
       const osc = ctx.createOscillator();
       const g = ctx.createGain();
       osc.type = "sine";
-      osc.frequency.setValueAtTime(idx % 2 === 0 ? 95 : 75, now + t);
-      osc.frequency.exponentialRampToValueAtTime(32, now + t + 0.32);
+      osc.frequency.setValueAtTime(idx % 2 === 0 ? 110 : 85, now + t);
+      osc.frequency.exponentialRampToValueAtTime(36, now + t + 0.38);
 
-      g.gain.setValueAtTime(0.28, now + t);
-      g.gain.exponentialRampToValueAtTime(0.001, now + t + 0.35);
+      g.gain.setValueAtTime(0.32, now + t);
+      g.gain.exponentialRampToValueAtTime(0.001, now + t + 0.42);
       osc.connect(g);
       g.connect(ctx.destination);
       osc.start(now + t);
-      osc.stop(now + t + 0.36);
+      osc.stop(now + t + 0.45);
     });
 
-    // ب) صوت صليل وزحف الجنود على الرمال
-    const marchBuffer = ctx.createBuffer(1, ctx.sampleRate * 3.4, ctx.sampleRate);
-    const mData = marchBuffer.getChannelData(0);
-    for (let i = 0; i < mData.length; i++) {
-      mData[i] = (Math.random() * 2 - 1) * (0.5 + 0.5 * Math.sin(i / 2200));
-    }
-    const marchNoise = ctx.createBufferSource();
-    marchNoise.buffer = marchBuffer;
-    const mFilter = ctx.createBiquadFilter();
-    mFilter.type = "lowpass";
-    mFilter.frequency.value = 650;
-    const mGain = ctx.createGain();
-    mGain.gain.setValueAtTime(0.02, now);
-    mGain.gain.linearRampToValueAtTime(0.12, now + 1.2);
-    mGain.gain.exponentialRampToValueAtTime(0.001, now + 3.4);
-    marchNoise.connect(mFilter);
-    mFilter.connect(mGain);
-    mGain.connect(ctx.destination);
-    marchNoise.start(now);
-
-    // ج) نفير البوق الملكي المزدوج (Royal War Horn) عند إشراق الشمس
-    const hornNotes = [
-      { freq: 146.83, start: 0.6, dur: 1.1 }, // D3 عميق
-      { freq: 220.00, start: 1.5, dur: 2.1 }  // A3 صاعد مهيب
-    ];
+    const hornNotes = new Array(
+      { freq: 146.83, start: 0.7, dur: 1.1 },
+      { freq: 220.00, start: 1.6, dur: 2.0 }
+    );
     hornNotes.forEach(h => {
-      const osc1 = ctx.createOscillator();
-      const osc2 = ctx.createOscillator();
+      const osc = ctx.createOscillator();
       const hornFilter = ctx.createBiquadFilter();
       const hornGain = ctx.createGain();
 
-      osc1.type = "sawtooth";
-      osc2.type = "sawtooth";
-      osc1.frequency.setValueAtTime(h.freq, now + h.start);
-      osc2.frequency.setValueAtTime(h.freq * 1.006, now + h.start); // توأم صوتي يعطي فخامة النحاس
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(h.freq, now + h.start);
 
       hornFilter.type = "lowpass";
-      hornFilter.frequency.setValueAtTime(300, now + h.start);
-      hornFilter.frequency.linearRampToValueAtTime(1150, now + h.start + 0.6);
+      hornFilter.frequency.setValueAtTime(280, now + h.start);
+      hornFilter.frequency.linearRampToValueAtTime(950, now + h.start + 0.6);
 
       hornGain.gain.setValueAtTime(0.001, now + h.start);
-      hornGain.gain.linearRampToValueAtTime(0.22, now + h.start + 0.35);
+      hornGain.gain.linearRampToValueAtTime(0.24, now + h.start + 0.3);
       hornGain.gain.exponentialRampToValueAtTime(0.001, now + h.start + h.dur);
 
-      osc1.connect(hornFilter);
-      osc2.connect(hornFilter);
+      osc.connect(hornFilter);
       hornFilter.connect(hornGain);
       hornGain.connect(ctx.destination);
 
-      osc1.start(now + h.start);
-      osc2.start(now + h.start);
-      osc1.stop(now + h.start + h.dur);
-      osc2.stop(now + h.start + h.dur);
+      osc.start(now + h.start);
+      osc.stop(now + h.start + h.dur);
     });
   } catch (e) {}
 }
