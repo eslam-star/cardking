@@ -1461,3 +1461,8 @@ document.getElementById("btnConfirmSurrender").onclick = async function() {
     });
   }
 };
+document.getElementById("btnToggleTopMenu").onclick = function() {
+  const menu = document.getElementById("topDropdownMenu");
+  const isHidden = menu.classList.toggle("hidden");
+  this.classList.toggle("open", !isHidden);
+};
