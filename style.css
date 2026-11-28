@@ -332,3 +332,51 @@ input {
   box-shadow: 0 0 14px rgba(239, 68, 68, 0.85) !important;
   cursor: pointer;
 }
+.profile-banner {
+  background: rgba(30, 41, 59, 0.9);
+  border: 1px solid #334155;
+  border-radius: 14px;
+  padding: 12px;
+  width: 100%;
+  max-width: 420px;
+  margin-bottom: 10px;
+}
+.profile-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.rank-pill {
+  background: linear-gradient(135deg, #f59e0b, #d97706);
+  color: #0f172a;
+  font-weight: bold;
+  font-size: 12px;
+  padding: 3px 8px;
+  border-radius: 20px;
+  margin-right: 6px;
+}
+.profile-stats-row { display: flex; justify-content: space-between; font-size: 12px; color: #cbd5e1; margin-bottom: 6px; }
+.btn-reset-link { background: none; border: none; color: #94a3b8; font-size: 11px; text-decoration: underline; cursor: pointer; }
+.logo-box.compact h1 { font-size: 24px; margin: 4px 0; }
+.gender-row { display: flex; gap: 10px; margin: 10px 0; }
+.radio-card { flex: 1; background: #1e293b; border: 1px solid #475569; padding: 10px; border-radius: 10px; text-align: center; cursor: pointer; }
+.room-settings-box { background: rgba(15, 23, 42, 0.6); padding: 10px; border-radius: 10px; margin-bottom: 10px; text-align: right; }
+.room-settings-box label { font-size: 12px; color: #94a3b8; display: block; margin-bottom: 4px; }
+.select-input { width: 100%; padding: 8px; border-radius: 8px; background: #1e293b; color: #fff; border: 1px solid #475569; }
+.mode-tag { color: #fbbf24; font-weight: bold; font-size: 14px; margin-bottom: 8px; }
+.opp-tabs { display: flex; gap: 6px; justify-content: center; padding: 4px 8px; flex-wrap: wrap; }
+.opp-tab-btn {
+  background: #1e293b; color: #cbd5e1; border: 1px solid #475569;
+  padding: 5px 10px; border-radius: 8px; font-size: 12px; cursor: pointer;
+}
+.opp-tab-btn.active { border-color: #f59e0b; background: #334155; color: #fff; font-weight: bold; }
+.opp-tab-btn.ally { border-color: #10b981; color: #6ee7b7; }
+.opp-tab-btn.eliminated { opacity: 0.45; text-decoration: line-through; }
+.card-slot.spied-on-me { border-color: #a855f7 !important; box-shadow: 0 0 12px #a855f7; }
+.card-slot.targetable { border: 2px solid #ef4444 !important; box-shadow: 0 0 14px rgba(239, 68, 68, 0.85) !important; cursor: pointer; }
+.epic-quote { font-size: 15px; line-height: 1.6; color: #fbbf24; margin: 14px 0; font-style: italic; }
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, 0.78);
+  display: flex; align-items: center; justify-content: center; z-index: 999; padding: 16px;
+}
+.modal-overlay.hidden { display: none; }
+.modal-box { background: #1e293b; border: 1px solid #475569; border-radius: 16px; padding: 20px; max-width: 380px; width: 100%; text-align: center; }
+.modal-msg { font-size: 14px; line-height: 1.6; color: #f8fafc; margin: 14px 0; }
+.modal-actions { display: flex; flex-direction: column; gap: 8px; }
+.btn.danger { background: #dc2626; color: #fff; }
