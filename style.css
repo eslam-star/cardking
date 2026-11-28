@@ -458,3 +458,30 @@ input {
 .status-pill-rematch.left { background: #dc2626; color: #fff; }
 .status-pill-rematch.waiting { background: #475569; color: #e2e8f0; }
 .dynamic-challenge-msg { font-size: 13.5px; color: #fbbf24; line-height: 1.55; margin: 6px 0 0; text-align: center; font-weight: 500; }
+.floating-top-controls {
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.menu-arrow-btn {
+  background: rgba(30, 41, 59, 0.92);
+  border: 1px solid #64748b;
+  color: #fbbf24;
+  border-radius: 50%;
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.2s ease;
+}
+.menu-arrow-btn.open { transform: rotate(180deg); }
+.top-dropdown-items {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.top-dropdown-items.hidden { display: none; }
