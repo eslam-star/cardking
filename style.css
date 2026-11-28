@@ -468,8 +468,8 @@ input {
   border: 1.5px solid #fbbf24;
   color: #fbbf24;
   border-radius: 50%;
-  width: 44px;
-  height: 44px;
+  width: 36px;
+  height: 36px;
   font-size: 22px;
   line-height: 1;
   cursor: pointer;
@@ -487,3 +487,36 @@ input {
   gap: 6px;
 }
 .top-dropdown-items.hidden { display: none; }
+@keyframes hitShake {
+  0%   { transform: translate(0, 0) scale(1); }
+  20%  { transform: translate(-6px, 2px) scale(0.95); filter: brightness(1.6) sepia(1) hue-rotate(-50deg) saturate(5); }
+  40%  { transform: translate(6px, -2px) scale(0.95); }
+  60%  { transform: translate(-4px, -2px) scale(0.98); }
+  80%  { transform: translate(4px, 2px) scale(0.98); }
+  100% { transform: translate(0, 0) scale(1); filter: none; }
+}
+
+@keyframes floatDamage {
+  0%   { opacity: 1; transform: translate(-50%, 0) scale(0.8); }
+  50%  { opacity: 1; transform: translate(-50%, -22px) scale(1.2); }
+  100% { opacity: 0; transform: translate(-50%, -40px) scale(1); }
+}
+
+.card-slot.hit-flash {
+  animation: hitShake 0.45s ease-in-out;
+  border-color: #ef4444 !important;
+}
+
+.floating-dmg-num {
+  position: absolute;
+  top: 25%;
+  left: 50%;
+  transform: translateX(-50%);
+  color: #ff4d4d;
+  font-weight: 900;
+  font-size: 18px;
+  text-shadow: 0 2px 6px #000;
+  pointer-events: none;
+  z-index: 50;
+  animation: floatDamage 0.85s ease-out forwards;
+}
