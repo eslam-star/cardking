@@ -541,7 +541,7 @@ function syncSoloState() {
     botTimeoutHandle = setTimeout(() => {
       const aliveIdxs = botPrivateDeck.map((c, i) => c.alive ? i : -1).filter(i => i !== -1);
       if (aliveIdxs.length >= 2) {
-        const a = aliveIdxs, b = aliveIdxs[aliveIdxs.length - 1];
+const a = aliveIdxs.at(0), b = aliveIdxs.at(-1);
         [botPrivateDeck[a], botPrivateDeck[b]] = [botPrivateDeck[b], botPrivateDeck[a]];
         publicData.slots.p2 = botPrivateDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
       }
@@ -573,7 +573,7 @@ function executeBotTurn() {
     }
     if (targets.length > 0) {
       targets.sort((a, b) => myPrivateCards[a].hp - myPrivateCards[b].hp);
-      chosenMove = { attackerIdx: item.idx, attacker: item.card, targetIdx: targets };
+      chosenMove = { attackerIdx: item.idx, attacker: item.card, targetIdx: targets.at(0) };
       break;
     }
   }
