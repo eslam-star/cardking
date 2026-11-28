@@ -350,8 +350,8 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
     const oppCol = 3 - myCol;
     const oppFrontIdx = oppCol;
     const oppBackIdx = oppCol + 4;
-    if (oppSlots[oppFrontIdx] && oppSlots[oppFrontIdx].alive) return new Array(oppFrontIdx);
-    if (oppSlots[oppBackIdx] && oppSlots[oppBackIdx].alive) return new Array(oppBackIdx);
+      if (oppSlots[oppFrontIdx] && oppSlots[oppFrontIdx].alive) return Array.of(oppFrontIdx);
+    if (oppSlots[oppBackIdx] && oppSlots[oppBackIdx].alive) return Array.of(oppBackIdx);
     return new Array();
   }
   return new Array();
