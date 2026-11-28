@@ -770,17 +770,23 @@ document.getElementById("btnCopyCode").onclick = function() {
 };
 
 async function leaveRoomToHome(markDeclined) {
-    clearActiveSession();
-  if (!isSoloBotMode && roomCode && myRole) {
+  clearActiveSession();
+  const savedCode = roomCode;
+  const savedRole = myRole;
+  roomCode = null;
+  myRole = null;
+
+  if (!isSoloBotMode && savedCode && savedRole) {
     try {
-      await db.ref("rooms/" + roomCode + "/meta/players/" + myRole).update({
+      await db.ref("rooms/" + savedCode + "/meta/players/" + savedRole).update({
         connected: false,
         rematchStatus: markDeclined ? "left" : "none"
       });
     } catch (e) {}
   }
-  location.reload();
+  location.replace(location.pathname);
 }
+
 
 document.getElementById("btnLeaveLobby").onclick = () => leaveRoomToHome(false);
 document.getElementById("btnBackHomeFromSurrender").onclick = () => leaveRoomToHome(true);
@@ -1042,6 +1048,7 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   return new Array();
 }
 function handlePhaseAndTimer() {
+    if (!metaData || metaData.status !== "playing") return;
   const isNight = publicData.phase === "night";
   const isSudden = publicData.phase === "sudden_death";
   document.body.className = isNight ? "night-theme" : "day-theme";
@@ -2024,8 +2031,9 @@ async function tryResumeSessionOnLoad() {
   const oppRole = sess.myRole === "p1" ? "p2" : "p1";
   const oppPlayer = meta.players?.[oppRole];
 
-  if (pub.winner || meta.status === "finished") {
+    if (pub.winner || meta.status !== "playing") {
     clearActiveSession();
+    if (meta.status === "lobby") return;
     const msg = awaySeconds > 45
       ? "💥 الدنيا اتدشملت هنا في غيابك يا ملك! غبت " + awaySeconds + " ثانية وانتهت الحرب بالفعل."
       : "💀 الطرف التاني مات وهو ينتظرك أو حسمت المعركة أثناء تحديثك للصفحة!";
