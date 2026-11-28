@@ -63,6 +63,14 @@ let spyMode = false;
 let isProcessingAction = false;
 let nightTimerInterval = null;
 let listenersAttached = false;
+let previousTurn = null;
+let previousPhase = null;
+
+function playMyTurnSound() {
+  playTone(587.33, "sine", 0.15);
+  setTimeout(() => playTone(880, "sine", 0.25), 140);
+}
+
 
 function showScreen(name) {
   ["home", "lobby", "game", "gameover"].forEach(s => {
@@ -260,6 +268,14 @@ function listenToRoom() {
     publicData = snap.val();
     if (!publicData) return;
     if (publicData.winner) { showGameOver(); return; }
+        if (publicData.phase === "day" && publicData.turn === myRole) {
+      if (previousTurn === oppRole || previousPhase === "night") {
+        playMyTurnSound();
+      }
+    }
+    previousTurn = publicData.turn;
+    previousPhase = publicData.phase;
+
     handlePhaseAndTimer();
     renderGameBoard();
   });
@@ -294,7 +310,7 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   const range = GAME_CONFIG.CARDS[attackerCard.type].range;
 
   if (range === "all") {
-    return oppSlots.map((s, i) => s.alive ? i : -1).filter(i => i !== -1);
+    return oppSlots.map((s, i) => (s && s.alive) ? i : -1).filter(i => i !== -1);
   }
 
   if (range === "front") {
@@ -306,9 +322,10 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   }
 
   if (range === "column") {
-    const col = attackerIdx % 4;
-    const oppFrontIdx = col;
-    const oppBackIdx = col + 4;
+    const myVisualCol = attackerIdx % 4;
+    const oppTargetCol = 3 - myVisualCol;
+    const oppFrontIdx = oppTargetCol;
+    const oppBackIdx = oppTargetCol + 4;
     if (oppSlots[oppFrontIdx] && oppSlots[oppFrontIdx].alive) return new Array(oppFrontIdx);
     if (oppSlots[oppBackIdx] && oppSlots[oppBackIdx].alive) return new Array(oppBackIdx);
     return new Array();
@@ -316,12 +333,17 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
   return new Array();
 }
 
-
 function handlePhaseAndTimer() {
   const isNight = publicData.phase === "night";
   document.body.className = isNight ? "night-theme" : "day-theme";
   document.getElementById("phaseBadge").textContent = isNight ? "🌙 الليل" : "☀️ النهار";
-  document.getElementById("roundCounter").textContent = "جولة " + publicData.round + "/" + GAME_CONFIG.TOTAL_ROUNDS;
+
+  const totalAttacksInRound = GAME_CONFIG.ATTACKS_PER_ROUND * 2;
+  const attacksDone = totalAttacksInRound - ((publicData.p1AttacksLeft || 0) + (publicData.p2AttacksLeft || 0));
+  const currentAttackNum = isNight ? totalAttacksInRound : Math.min(totalAttacksInRound, attacksDone + 1);
+
+  document.getElementById("roundCounter").textContent =
+    "جولة " + publicData.round + "/" + GAME_CONFIG.TOTAL_ROUNDS + " | هجمة " + currentAttackNum + "/" + totalAttacksInRound;
   document.getElementById("myAttacksLeft").textContent = publicData[myRole + "AttacksLeft"];
 
   const nightCtrl = document.getElementById("nightControls");
@@ -334,7 +356,7 @@ function handlePhaseAndTimer() {
 
     const amIReady = publicData[myRole + "Ready"];
     const isOppReady = publicData[oppRole + "Ready"];
-    const movedList = publicData[myRole + "NightMovedSlots"] || [];
+    const movedList = publicData[myRole + "NightMovedSlots"] || new Array();
     const remainingSwaps = Math.max(0, GAME_CONFIG.MAX_NIGHT_MOVES - movedList.length);
 
     const readyBtn = document.getElementById("btnReady");
@@ -362,9 +384,10 @@ function handlePhaseAndTimer() {
     dayCtrl.classList.remove("hidden");
 
     const isMyTurn = publicData.turn === myRole;
+    const eventNote = publicData.lastEventMsg ? " (" + publicData.lastEventMsg + ")" : "";
     document.getElementById("turnBanner").textContent = isMyTurn
-      ? (spyMode ? "🕵️ اختر ورقة للخصم لكشفها (يستهلك هجمة)" : "⚔️ دورك! اختر بطاقتك ثم الهدف المتاح")
-      : "⏳ دور الخصم... انتظر";
+      ? (spyMode ? "🕵️ اختر ورقة للخصم لكشفها (يستهلك هجمة)" : "⚔️ دورك!" + eventNote)
+      : "⏳ دور الخصم... انتظر" + eventNote;
 
     const mySpyAlive = myPrivateCards && myPrivateCards.some(c => c.type === "spy" && c.alive);
     const spyUsed = publicData[myRole + "SpyUsed"];
@@ -373,15 +396,17 @@ function handlePhaseAndTimer() {
     spyBtn.textContent = spyUsed ? "🕵️ استُخدم الجاسوس" : "🕵️ الجاسوس (مرة بالمباراة)";
   }
 }
-
 async function switchToDayPhase() {
   selectedSlot = null;
   await db.ref("rooms/" + roomCode + "/public").update({
     phase: "day",
     p1Ready: false,
     p2Ready: false,
-    p1NightMovedSlots: [],
-    p2NightMovedSlots: [],
+    p1NightMovedSlots: new Array(),
+    p2NightMovedSlots: new Array(),
+    p1SpiedTarget: -1,
+    p2SpiedTarget: -1,
+    lastEventMsg: "",
     p1AttacksLeft: GAME_CONFIG.ATTACKS_PER_ROUND,
     p2AttacksLeft: GAME_CONFIG.ATTACKS_PER_ROUND
   });
@@ -410,35 +435,40 @@ function renderGameBoard() {
   myGrid.innerHTML = "";
   oppGrid.innerHTML = "";
 
-  const oppPublicSlots = publicData[oppRole + "Slots"] || [];
+  const oppPublicSlots = publicData[oppRole + "Slots"] || new Array();
   const isNight = publicData.phase === "night";
   const isMyTurn = publicData.turn === myRole;
 
-  let validTargets = [];
+  let validTargets = new Array();
   if (!isNight && isMyTurn && selectedSlot !== null && !spyMode) {
     validTargets = getValidTargetsForCard(selectedSlot, myPrivateCards[selectedSlot]);
   }
 
-  const oppDisplayOrder = new Array(4, 5, 6, 7, 0, 1, 2, 3);
+  const oppDisplayOrder = new Array(7, 6, 5, 4, 3, 2, 1, 0);
   oppDisplayOrder.forEach((idx) => {
     const slotData = oppPublicSlots[idx];
     if (!slotData) return;
+
     const cardEl = document.createElement("div");
     cardEl.className = "card-slot";
     if (!slotData.alive) cardEl.classList.add("dead");
 
-    // لا تظهر هوية الورقة إلا في مرحلة النهار وإذا تم كشفها في نفس الجولة الحالية فقط
     const knownType = (!isNight && spyReveals && spyReveals[idx]) ? spyReveals[idx] : null;
 
     if (!slotData.alive) {
-      cardEl.innerHTML = '<div class="card-icon">💀</div><div class="card-name">مدمرة</div>';
+      const deadInfo = (slotData.deadType && GAME_CONFIG.CARDS[slotData.deadType]) ? GAME_CONFIG.CARDS[slotData.deadType] : null;
+      if (deadInfo) {
+        cardEl.innerHTML = '<div class="card-icon">' + deadInfo.icon + '</div><div class="card-name">' + deadInfo.name + ' (مات)</div>';
+      } else {
+        cardEl.innerHTML = '<div class="card-icon">💀</div><div class="card-name">مدمرة</div>';
+      }
     } else if (knownType && GAME_CONFIG.CARDS[knownType]) {
       const info = GAME_CONFIG.CARDS[knownType];
       const hpPct = Math.max(0, (slotData.hp / slotData.maxHp) * 100);
       cardEl.innerHTML = '<div class="card-icon">' + info.icon + '</div><div class="card-name">' + info.name + '</div><div class="card-stats">❤️' + slotData.hp + '</div><div class="hp-bar-bg"><div class="hp-bar-fill" style="width:' + hpPct + '%"></div></div>';
     } else {
       cardEl.classList.add("back");
-            cardEl.innerHTML = "";
+      cardEl.innerHTML = "";
     }
 
     if (!isNight && isMyTurn && slotData.alive) {
@@ -452,17 +482,20 @@ function renderGameBoard() {
     }
     oppGrid.appendChild(cardEl);
   });
+  const oppSpiedMySlot = (!isNight && typeof publicData[oppRole + "SpiedTarget"] === "number") ? publicData[oppRole + "SpiedTarget"] : -1;
 
   myPrivateCards.forEach((card, idx) => {
     const cardEl = document.createElement("div");
     cardEl.className = "card-slot";
     if (!card.alive) cardEl.classList.add("dead");
     if (selectedSlot === idx) cardEl.classList.add("selected");
+    if (oppSpiedMySlot === idx && card.alive) cardEl.classList.add("spied-on-me");
 
     const info = GAME_CONFIG.CARDS[card.type];
     const hpPct = Math.max(0, (card.hp / card.maxHp) * 100);
+    const spyTag = (oppSpiedMySlot === idx && card.alive) ? " 🕵️" : "";
 
-    cardEl.innerHTML = '<div class="card-icon">' + info.icon + '</div><div class="card-name">' + info.name + '</div><div class="card-stats">⚔️' + card.dmg + ' | ❤️' + card.hp + '</div><div class="hp-bar-bg"><div class="hp-bar-fill" style="width:' + hpPct + '%"></div></div>';
+    cardEl.innerHTML = '<div class="card-icon">' + info.icon + '</div><div class="card-name">' + info.name + spyTag + '</div><div class="card-stats">⚔️' + card.dmg + ' | ❤️' + card.hp + '</div><div class="hp-bar-bg"><div class="hp-bar-fill" style="width:' + hpPct + '%"></div></div>';
 
     cardEl.onclick = () => {
       if (!card.alive || isProcessingAction) return;
@@ -489,7 +522,7 @@ function renderGameBoard() {
 }
 
 async function swapMyCards(idx1, idx2) {
-  const movedList = publicData[myRole + "NightMovedSlots"] || [];
+  const movedList = publicData[myRole + "NightMovedSlots"] || new Array();
   const newMovedSet = new Set(movedList);
   newMovedSet.add(idx1);
   newMovedSet.add(idx2);
@@ -505,7 +538,12 @@ async function swapMyCards(idx1, idx2) {
   const updatedDeck = [...myPrivateCards];
   [updatedDeck[idx1], updatedDeck[idx2]] = [updatedDeck[idx2], updatedDeck[idx1]];
   updatedDeck.forEach((c, i) => c.slot = i);
-  const updatedPublicSlots = updatedDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive }));
+  const updatedPublicSlots = updatedDeck.map(c => ({
+    hp: c.hp,
+    maxHp: c.maxHp,
+    alive: c.alive,
+    deadType: c.alive ? null : c.type
+  }));
 
   selectedSlot = null;
   await db.ref("rooms/" + roomCode + "/private/" + myRole).set(updatedDeck);
@@ -530,6 +568,8 @@ async function executeSpyReveal(targetIdx) {
     await db.ref("rooms/" + roomCode + "/public").transaction(currentPub => {
       if (!currentPub || currentPub.turn !== myRole) return;
       currentPub[myRole + "SpyUsed"] = true;
+      currentPub[myRole + "SpiedTarget"] = targetIdx;
+      currentPub.lastEventMsg = "تم استخدام الجاسوس!";
       currentPub[myRole + "AttacksLeft"] -= 1;
       if (currentPub.p1AttacksLeft === 0 && currentPub.p2AttacksLeft === 0 && currentPub.round < GAME_CONFIG.TOTAL_ROUNDS) {
         roundEnded = true;
@@ -538,6 +578,7 @@ async function executeSpyReveal(targetIdx) {
     });
     playTone(650, "sine", 0.3);
   }
+
   if (roundEnded) {
     await clearSpyRevealsForNewRound();
     await healKingsAfterRound();
@@ -548,7 +589,6 @@ async function executeSpyReveal(targetIdx) {
   handlePhaseAndTimer();
   renderGameBoard();
 }
-
 async function executeAttack(attackerIdx, targetIdx) {
   if (isProcessingAction || publicData.turn !== myRole) return;
   const attacker = myPrivateCards[attackerIdx];
@@ -566,16 +606,24 @@ async function executeAttack(attackerIdx, targetIdx) {
   target.hp = Math.max(0, target.hp - attacker.dmg);
   let winner = null;
   let winReason = "";
+  let eventMsg = "";
 
   if (target.hp === 0) {
     target.alive = false;
+    const killedName = GAME_CONFIG.CARDS[target.type].name;
+    eventMsg = "تم تدمير: " + killedName;
     if (target.type === "king") {
       winner = myRole;
       winReason = "تم القضاء على ملك الخصم!";
     }
   }
 
-  const updatedOppPublicSlots = oppDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive }));
+  const updatedOppPublicSlots = oppDeck.map(c => ({
+    hp: c.hp,
+    maxHp: c.maxHp,
+    alive: c.alive,
+    deadType: c.alive ? null : c.type
+  }));
   await db.ref("rooms/" + roomCode + "/private/" + oppRole).set(oppDeck);
 
   let roundEnded = false;
@@ -583,6 +631,7 @@ async function executeAttack(attackerIdx, targetIdx) {
     if (!currentPub || currentPub.turn !== myRole) return;
     currentPub[oppRole + "Slots"] = updatedOppPublicSlots;
     currentPub[myRole + "AttacksLeft"] -= 1;
+    currentPub.lastEventMsg = eventMsg;
     if (winner) {
       currentPub.winner = winner;
       currentPub.winReason = winReason;
@@ -616,8 +665,11 @@ function advanceTurnOrRound(currentPub) {
     currentPub.nightEndTime = Date.now() + GAME_CONFIG.NIGHT_DURATION_SECONDS * 1000;
     currentPub.p1Ready = false;
     currentPub.p2Ready = false;
-    currentPub.p1NightMovedSlots = [];
-    currentPub.p2NightMovedSlots = [];
+    currentPub.p1NightMovedSlots = new Array();
+    currentPub.p2NightMovedSlots = new Array();
+    currentPub.p1SpiedTarget = -1;
+    currentPub.p2SpiedTarget = -1;
+    currentPub.lastEventMsg = "";
   }
   currentPub.turn = oppRole;
   return currentPub;
@@ -629,7 +681,7 @@ async function clearSpyRevealsForNewRound() {
 }
 
 async function healKingsAfterRound() {
-  for (const roleKey of ["p1", "p2"]) {
+  for (const roleKey of new Array("p1", "p2")) {
     const snap = await db.ref("rooms/" + roomCode + "/private/" + roleKey).get();
     const deck = snap.val();
     if (!deck) continue;
@@ -642,7 +694,7 @@ async function healKingsAfterRound() {
     });
     if (changed) {
       await db.ref("rooms/" + roomCode + "/private/" + roleKey).set(deck);
-      const pubSlots = deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive }));
+      const pubSlots = deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: c.alive, deadType: c.alive ? null : c.type }));
       await db.ref("rooms/" + roomCode + "/public").update({ [roleKey + "Slots"]: pubSlots });
     }
   }
@@ -658,17 +710,20 @@ function showGameOver() {
 
 document.getElementById("btnRematch").onclick = async function() {
   const newDeck = generateDeck();
-  const newPublicSlots = newDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true }));
+  const newPublicSlots = newDeck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true, deadType: null }));
   spyReveals = {};
+  previousTurn = null;
+  previousPhase = null;
   await db.ref("rooms/" + roomCode + "/private/" + myRole).set(newDeck);
   await db.ref("rooms/" + roomCode + "/spyReveals").set(null);
   if (myRole === "p1") {
     await db.ref("rooms/" + roomCode + "/public").update({
       phase: "day", round: 1, turn: Math.random() < 0.5 ? "p1" : "p2",
       nightEndTime: 0, p1Ready: false, p2Ready: false,
-      p1NightMovedSlots: [], p2NightMovedSlots: [],
+      p1NightMovedSlots: new Array(), p2NightMovedSlots: new Array(),
       p1AttacksLeft: GAME_CONFIG.ATTACKS_PER_ROUND, p2AttacksLeft: GAME_CONFIG.ATTACKS_PER_ROUND,
-      p1SpyUsed: false, p2SpyUsed: false, p1Slots: newPublicSlots, winner: null, winReason: ""
+      p1SpyUsed: false, p2SpyUsed: false, p1SpiedTarget: -1, p2SpiedTarget: -1,
+      lastEventMsg: "", p1Slots: newPublicSlots, winner: null, winReason: ""
     });
   } else {
     await db.ref("rooms/" + roomCode + "/public").update({ p2Slots: newPublicSlots, winner: null, winReason: "" });
