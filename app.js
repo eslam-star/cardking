@@ -414,13 +414,82 @@ document.getElementById("myInGameTitle").onclick = () => {
   if (metaData?.players?.[myRole]) openInspectModal(metaData.players[myRole]);
 };
 
-function generateDeck() {
-  const deck = new Array("king", "minister", "spy", "bishop", "knight", "knight", "soldier", "soldier");
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
+const CARD_SHORT_GUIDES = {
+  king:     "يضرب أي خانة (+100❤️ نهاية الجولة)",
+  minister: "درع قوي يضرب أي خانة",
+  spy:      "يكشف ورقة للخصم مرة بالجيم",
+  bishop:   "يضرب أي خانة في الميدان",
+  knight:   "يهاجم الصف الأمامي للخصم فقط",
+  soldier:  "يهاجم الورقة المقابلة بعموده فقط"
+};
+
+function isFirstMatchEver() {
+  if (!playerProfile) return true;
+  const total = (playerProfile.wins || 0) + (playerProfile.losses || 0) + (playerProfile.draws || 0);
+  return total === 0;
+}
+
+function generateMatchTemplate(forceStandard) {
+  if (forceStandard) {
+    return {
+      types: new Array("king", "minister", "spy", "bishop", "knight", "knight", "soldier", "soldier"),
+      intel: null
+    };
   }
-  return deck.map((type, idx) => ({
+
+  const pool = new Array("minister", "spy", "bishop", "knight", "soldier");
+  const chosen = new Array("king");
+  for (let i = 0; i < 7; i++) {
+    chosen.push(pool[Math.floor(Math.random() * pool.length)]);
+  }
+
+  const countOf = t => chosen.filter(x => x === t).length;
+  const nMin = countOf("minister");
+  const nSpy = countOf("spy");
+  const nBish = countOf("bishop");
+  const nKni = countOf("knight");
+  const nSol = countOf("soldier");
+
+  const goodNews = new Array();
+  const badNews = new Array();
+
+  if (nMin === 0) badNews.push("توفي الوزير بسكتة قلبية صباح المعركة في قصره (أو اختُطف في الطريق)");
+  else if (nMin > 1) goodNews.push("انضم " + nMin + " وزراء لحماية عرشك بصلابة");
+
+  if (nSpy === 0) badNews.push("لم يعد الجاسوس من آخر مهمة له يا مولاي، ربما كُشف أمره");
+  else if (nSpy > 1) goodNews.push("تجنّد لديك " + nSpy + " جواسيس لكشف أسرار العدو");
+
+  if (nKni === 0 && nSol > 2) badNews.push("فرسانك سُرقت خيولهم وهم نائمون فتحولوا إلى مشاة");
+  else if (nKni > 2) goodNews.push("تمت ترقية فرقة من جنودك ومنحهم خيولاً أصيلة ليكونوا أكثر بطشاً");
+
+  if (nBish > 1) goodNews.push("وصلت تعزيزات من الفيلة المدرعة لدك حصون الخصم");
+  else if (nBish === 0) badNews.push("تأخرت فيلة الحرب عن الوصول إلى ساحة القتال");
+
+  let intel = null;
+  if (goodNews.length > 0 || badNews.length > 0) {
+    let type = "mixed";
+    let title = "⚡ أخبار عاجلة";
+    if (goodNews.length > 0 && badNews.length === 0) {
+      type = "good";
+      title = "🟢 أخبار سارة يا مولاي";
+    } else if (badNews.length > 0 && goodNews.length === 0) {
+      type = "bad";
+      title = "🔴 أخبار سيئة يا مولاي";
+    }
+    const combined = goodNews.concat(badNews).join("، كما أن ") + ".";
+    intel = { type: type, title: title, text: combined };
+  }
+
+  return { types: chosen, intel: intel };
+}
+
+function buildDeckFromTemplate(typesArray) {
+  const copy = [...typesArray];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.map((type, idx) => ({
     slot: idx,
     type: type,
     hp: GAME_CONFIG.CARDS[type].hp,
@@ -429,6 +498,32 @@ function generateDeck() {
     alive: true
   }));
 }
+
+function generateDeck() {
+  return buildDeckFromTemplate(generateMatchTemplate(isFirstMatchEver()).types);
+}
+
+let shownIntelKey = null;
+function showArmyIntelIfAny(intelObj, matchKey) {
+  if (!intelObj || shownIntelKey === matchKey) return;
+  shownIntelKey = matchKey;
+  const modal = document.getElementById("armyIntelModal");
+  const box = document.getElementById("armyIntelBox");
+  const badge = document.getElementById("armyIntelBadge");
+  const txt = document.getElementById("armyIntelText");
+  if (!modal || !box) return;
+
+  box.className = "modal-box intel-modal-box " + intelObj.type;
+  badge.className = "intel-badge " + intelObj.type;
+  badge.textContent = intelObj.title;
+  txt.textContent = intelObj.text;
+  modal.classList.remove("hidden");
+}
+
+document.getElementById("btnCloseIntelModal").onclick = () => {
+  document.getElementById("armyIntelModal").classList.add("hidden");
+};
+
 
 function getAllRolesInRoom() {
   const maxP = (metaData && metaData.maxPlayers) ? metaData.maxPlayers : 2;
@@ -468,8 +563,10 @@ document.getElementById("btnPlaySoloBot").onclick = function() {
   hasSurrenderedThisMatch = false;
   lastProcessedHitId = null;
 
-  myPrivateCards = generateDeck();
-  botPrivateDeck = generateDeck();
+    const tpl = generateMatchTemplate(isFirstMatchEver());
+  myPrivateCards = buildDeckFromTemplate(tpl.types);
+  botPrivateDeck = buildDeckFromTemplate(tpl.types);
+
 
   metaData = {
     maxPlayers: 2,
@@ -654,7 +751,8 @@ document.getElementById("btnCreateRoom").onclick = async function() {
     matchStatRecorded = false;
     hasSurrenderedThisMatch = false;
 
-    const p1Deck = generateDeck();
+    const tpl = generateMatchTemplate(isFirstMatchEver());
+    const p1Deck = buildDeckFromTemplate(tpl.types);
     const p1Slots = p1Deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true, deadType: null }));
 
     await db.ref("rooms/" + code).set({
@@ -677,6 +775,8 @@ document.getElementById("btnCreateRoom").onclick = async function() {
         suddenChoice: { p1: -1 },
         eliminated: { p1: false },
         slots: { p1: p1Slots },
+                deckTemplate: tpl.types,
+        armyIntel: tpl.intel,
         lastEventMsg: "",
         winner: null,
         winReason: ""
@@ -731,7 +831,10 @@ document.getElementById("btnJoinRoom").onclick = async function() {
     hasSurrenderedThisMatch = false;
 
     if (!players[myRole]) {
-      const deck = generateDeck();
+      const pubSnap = await db.ref("rooms/" + code + "/public").get();
+      const pubVal = pubSnap.val() || {};
+      const sharedTypes = Array.isArray(pubVal.deckTemplate) ? pubVal.deckTemplate : generateMatchTemplate(false).types;
+      const deck = buildDeckFromTemplate(sharedTypes);
       const pubSlots = deck.map(c => ({ hp: c.hp, maxHp: c.maxHp, alive: true, deadType: null }));
       await db.ref("rooms/" + code + "/meta/players/" + myRole).set(buildMyPlayerMeta(true, "none"));
       await db.ref("rooms/" + code + "/private/" + myRole).set(deck);
@@ -898,6 +1001,10 @@ function listenToRoom() {
       }, 60);
     }
 
+    if (metaData?.status === "playing" && publicData.armyIntel) {
+      showArmyIntelIfAny(publicData.armyIntel, roomCode + "_" + (publicData.matchSeed || 1));
+    }
+
     if (publicData.lastEmote && publicData.lastEmote.id !== lastProcessedEmoteId) {
       lastProcessedEmoteId = publicData.lastEmote.id;
       const em = publicData.lastEmote;
@@ -905,6 +1012,7 @@ function listenToRoom() {
     }
   });
 }
+
 
 function showIncomingEmote(fullText) {
   const bubble = document.getElementById("incomingEmoteBubble");
@@ -1306,7 +1414,11 @@ function renderGameBoard() {
     const hpPct = Math.max(0, (card.hp / card.maxHp) * 100);
     const spyTag = (spiedMySlot === idx && card.alive) ? " 🕵️" : "";
 
-    cardEl.innerHTML = '<div class="card-icon">' + info.icon + '</div><div class="card-name">' + info.name + spyTag + '</div><div class="card-stats">⚔️' + card.dmg + ' | ❤️' + card.hp + '</div><div class="hp-bar-bg"><div class="hp-bar-fill" style="width:' + hpPct + '%"></div></div>';
+    const tutHtml = (isFirstMatchEver() && card.alive)
+      ? '<div class="card-tutorial-tip">' + (CARD_SHORT_GUIDES[card.type] || "") + '</div>'
+      : "";
+
+    cardEl.innerHTML = '<div class="card-icon">' + info.icon + '</div><div class="card-name">' + info.name + spyTag + '</div><div class="card-stats">⚔️' + card.dmg + ' | ❤️' + card.hp + '</div><div class="hp-bar-bg"><div class="hp-bar-fill" style="width:' + hpPct + '%"></div></div>' + tutHtml;
 
     cardEl.onclick = () => {
       if (!card.alive || isProcessingAction || isSudden || isPlayerEliminated(myRole)) return;
