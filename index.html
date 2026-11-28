@@ -4,23 +4,81 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0f172a" />
-  <title>Card War</title>
+  <title>Card War - حرب الملوك</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
-     <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
+  <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
 </head>
 <body class="night-theme">
   <button id="soundToggle" class="sound-btn">🔊</button>
 
-  <section id="screen-home" class="screen active">
+  <!-- شاشة إعداد الملف الشخصي لأول مرة أو عند التعديل -->
+  <section id="screen-profile-setup" class="screen">
     <div class="logo-box">
-      <div class="logo-icon">⚔️👑⚔️</div>
-      <h1>Card War</h1>
-      <p>حرب البطاقات الاستراتيجية</p>
+      <div class="logo-icon">👑⚔️</div>
+      <h1>هوية القائد</h1>
+      <p>أدخل اسمك ولقبك لدخول ساحة المعركة</p>
     </div>
     <div class="menu-card">
+      <input type="text" id="inputPlayerName" maxlength="16" placeholder="اكتب اسمك هنا..." />
+      <div class="gender-row">
+        <label class="radio-card">
+          <input type="radio" name="playerGender" value="male" checked />
+          <span>🤴 ذكر (ملك)</span>
+        </label>
+        <label class="radio-card">
+          <input type="radio" name="playerGender" value="female" />
+          <span>👸 أنثى (ملكة)</span>
+        </label>
+      </div>
+      <button id="btnSaveProfile" class="btn primary">حفظ والدخول للمعركة ✓</button>
+      <p id="profileSetupError" class="error-msg"></p>
+    </div>
+  </section>
+
+  <!-- القائمة الرئيسية -->
+  <section id="screen-home" class="screen active">
+    <div class="profile-banner" id="homeProfileCard">
+      <div class="profile-top">
+        <div>
+          <strong id="profNameDisplay">القائد</strong>
+          <span id="profRankDisplay" class="rank-pill">فارس متدرب</span>
+        </div>
+        <button id="btnEditProfile" class="btn-small">تعديل ✏️</button>
+      </div>
+      <div class="profile-stats-row">
+        <span>🏆 فوز: <b id="profWins">0</b></span>
+        <span>💀 خسارة: <b id="profLosses">0</b></span>
+        <span>🤝 تعادل: <b id="profDraws">0</b></span>
+        <span>📊 النسبة: <b id="profWinRate">0%</b></span>
+      </div>
+      <button id="btnResetProfile" class="btn-reset-link">🔄 إعادة تهيئة الملف الشخصي</button>
+    </div>
+
+    <div class="logo-box compact">
+      <h1>Card War</h1>
+    </div>
+
+    <div class="menu-card">
+      <div class="room-settings-box">
+        <label>عدد اللاعبين:</label>
+        <select id="selectMaxPlayers" class="select-input">
+          <option value="2">2 لاعبين (1 ضد 1)</option>
+          <option value="3">3 لاعبين (كل لاعب لنفسه)</option>
+          <option value="4">4 لاعبين</option>
+        </select>
+
+        <div id="teamModeWrapper" class="hidden" style="margin-top:8px;">
+          <label>نظام اللعب (4 لاعبين):</label>
+          <select id="selectGameMode" class="select-input">
+            <option value="ffa">كل لاعب لنفسه (FFA)</option>
+            <option value="2v2">فرق (2 ضد 2)</option>
+          </select>
+        </div>
+      </div>
+
       <button id="btnCreateRoom" class="btn primary">إنشاء غرفة جديدة (Create Room)</button>
       <div class="divider">أو</div>
       <input type="tel" id="inputRoomCode" maxlength="6" placeholder="أدخل كود الغرفة (6 أرقام)" />
@@ -29,6 +87,7 @@
     </div>
   </section>
 
+  <!-- غرفة الانتظار (Lobby) -->
   <section id="screen-lobby" class="screen">
     <h2>غرفة الانتظار</h2>
     <div class="room-code-display">
@@ -36,61 +95,85 @@
       <strong id="displayRoomCode">------</strong>
       <button id="btnCopyCode" class="btn-small">نسخ</button>
     </div>
-    <div class="players-status">
-      <div class="player-box">
-        <span>أنت (<span id="myRoleLabel">اللاعب 1</span>)</span>
-        <span id="myConnBadge" class="badge online">متصل</span>
-      </div>
-      <div class="player-box">
-        <span>الخصم</span>
-        <span id="oppConnBadge" class="badge offline">في انتظار الانضمام...</span>
-      </div>
-    </div>
-    <p id="lobbyHint" class="hint-text">شارك الكود مع أخيك ليتمكن من الانضمام...</p>
+    <p id="lobbyModeTag" class="mode-tag">2 لاعبين</p>
+    <div id="lobbyPlayersList" class="players-status"></div>
+    <p id="lobbyHint" class="hint-text">شارك الكود مع أصدقائك للانضمام...</p>
     <button id="btnStartMatch" class="btn primary" disabled>بدء المباراة</button>
+    <button id="btnLeaveLobby" class="btn secondary" style="margin-top:8px;">العودة للقائمة الرئيسية</button>
   </section>
 
+  <!-- ساحة المعركة -->
   <section id="screen-game" class="screen">
     <div class="top-bar">
       <div class="player-info">
         <span id="gameOppStatus" class="dot online"></span>
-        <span>الخصم</span>
+        <span id="activeTargetLabel">الخصم</span>
       </div>
       <div class="round-info">
-        <span id="phaseBadge" class="phase-tag">Night</span>
-        <span id="roundCounter">1 / 5</span>
+        <span id="phaseBadge" class="phase-tag">☀️ النهار</span>
+        <span id="roundCounter">جولة 1/5</span>
       </div>
       <div class="attacks-left">
         <span>هجماتك: <strong id="myAttacksLeft">5</strong></span>
       </div>
     </div>
+
+    <!-- شريط اختيار الخصم في حالة 3 أو 4 لاعبين -->
+    <div id="opponentsTabs" class="opp-tabs hidden"></div>
+
     <div class="board-section opponent-board">
       <div id="oppGrid" class="cards-grid"></div>
     </div>
+
     <div class="center-bar">
       <div id="turnBanner" class="turn-banner">رتب بطاقاتك</div>
       <div id="nightControls" class="controls-row">
         <span id="timerDisplay" class="timer">60s</span>
         <button id="btnReady" class="btn success">جاهز (Ready)</button>
-        <span id="oppReadyStatus" class="ready-tag">الخصم: يفكر...</span>
+        <span id="oppReadyStatus" class="ready-tag">الخصوم: يرتبون...</span>
       </div>
       <div id="dayControls" class="controls-row hidden">
         <button id="btnUseSpy" class="btn spy-btn">🕵️ الجاسوس</button>
       </div>
     </div>
+
     <div class="board-section my-board">
       <div id="myGrid" class="cards-grid"></div>
     </div>
   </section>
 
+  <!-- شاشة نهاية المباراة -->
   <section id="screen-gameover" class="screen">
     <div class="result-card">
       <div id="resultIcon" class="result-icon">🏆</div>
       <h2 id="resultTitle">انتهت المباراة</h2>
       <p id="resultReason">...</p>
       <button id="btnRematch" class="btn primary">لعب مرة أخرى (Rematch)</button>
+      <button id="btnBackHomeFromOver" class="btn secondary" style="margin-top:10px;">العودة للقائمة الرئيسية</button>
     </div>
   </section>
+
+  <!-- شاشة انتظار الخصم عند إعادة المباراة -->
+  <section id="screen-rematch-wait" class="screen">
+    <div class="result-card">
+      <div class="result-icon">⏳⚔️</div>
+      <h2>جاري انتظار الخصوم...</h2>
+      <p id="rematchQuote" class="epic-quote">لقد استعددت مبكراً، لكن خصمك لا يزال ينظم صفوف جيشه خوفاً من بطشك!</p>
+      <button id="btnCancelRematchHome" class="btn secondary" style="margin-top:16px;">العودة للقائمة الرئيسية</button>
+    </div>
+  </section>
+
+  <!-- نافذة تأكيد إعادة تهيئة الملف الشخصي -->
+  <div id="resetModal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h3>⚠️ إعادة تهيئة الملف الشخصي</h3>
+      <p id="resetModalMsg" class="modal-msg"></p>
+      <div class="modal-actions">
+        <button id="btnConfirmReset" class="btn danger">نعم، امسح السجل وابدأ من جديد</button>
+        <button id="btnCancelReset" class="btn secondary">تراجع</button>
+      </div>
+    </div>
+  </div>
 
   <script src="app.js"></script>
 </body>
