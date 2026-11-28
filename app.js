@@ -2058,10 +2058,24 @@ window.addEventListener("beforeunload", () => {
     saveActiveSession(roomCode, myRole);
   }
 });let sharedAudioCtx = null;
+let cachedNoiseBuffer = null;
+
 function getAudioContext() {
   if (!sharedAudioCtx) {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (AudioCtx) sharedAudioCtx = new AudioCtx();
+    if (AudioCtx) {
+      sharedAudioCtx = new AudioCtx();
+      const len = sharedAudioCtx.sampleRate * 3.8;
+      cachedNoiseBuffer = sharedAudioCtx.createBuffer(1, len, sharedAudioCtx.sampleRate);
+      const data = cachedNoiseBuffer.getChannelData(0);
+      let lastOut = 0.0;
+      for (let i = 0; i < len; i++) {
+        const white = Math.random() * 2 - 1;
+        data[i] = (lastOut + 0.035 * white) / 1.035;
+        lastOut = data[i];
+        data[i] *= 2.3;
+      }
+    }
   }
   if (sharedAudioCtx && sharedAudioCtx.state === "suspended") {
     sharedAudioCtx.resume().catch(() => {});
@@ -2069,7 +2083,69 @@ function getAudioContext() {
   return sharedAudioCtx;
 }
 
-document.addEventListener("pointerdown", () => getAudioContext(), { once: false });
+document.addEventListener("pointerdown", () => getAudioContext(), { passive: true });
+
+const NIGHT_SCENARIOS = new Array(
+  {
+    css: "night-rain",
+    icon: "🌧️🌙",
+    title: "ليلة ممطرة وعاصفة...",
+    sub: "أصوات المطر والرعد تغطي خطوات جنودك، بدّل أماكنهم في الخفاء!",
+    soundType: "rain"
+  },
+  {
+    css: "night-frost",
+    icon: "❄️🐺",
+    title: "ليلة قارسة البرودة...",
+    sub: "الصقيع يغطي أرض المعركة، أعد ترتيب صفوفك قبل أن يتجمد الجيش!",
+    soundType: "frost"
+  },
+  {
+    css: "night-cloudy",
+    icon: "☁️🌑",
+    title: "ليلة غائمة كثيفة الضباب...",
+    sub: "السحب تحجب القمر والرؤية منعدمة، فرصتك المثالية لخداع الخصم!",
+    soundType: "cloudy"
+  },
+  {
+    css: "night-dark",
+    icon: "🌑🏜️",
+    title: "ليلة مظلمة حالكة السواد...",
+    sub: "سكون تام يلف الصحراء، رتّب أوراقك بصمتٍ وحذر!",
+    soundType: "dark"
+  }
+);
+
+const DAY_SCENARIOS = new Array(
+  {
+    css: "day-sunrise",
+    icon: "🌅🎺",
+    title: "أشرقت شمس النصر!",
+    sub: "تدوي الأبواق وتزحف الجيوش... حانت ساعة الهجوم!",
+    soundType: "sunrise"
+  },
+  {
+    css: "day-sandstorm",
+    icon: "🌪️⚔️",
+    title: "نهار عاصف بالرمال!",
+    sub: "الغبار يملأ ساحة القتال، اهجم بقوة وسط العاصفة!",
+    soundType: "sandstorm"
+  },
+  {
+    css: "day-scorching",
+    icon: "🔥☀️",
+    title: "ظهيرة حارقة تحت اللهيب!",
+    sub: "السيوف تلمع تحت شمس الصحراء، لا رحمة للأعداء!",
+    soundType: "scorching"
+  },
+  {
+    css: "day-overcast",
+    icon: "⛅🛡️",
+    title: "نهار غائم ومهيب!",
+    sub: "السماء مشحونة بالقتال... وجّه ضربتك القاضية الآن!",
+    soundType: "overcast"
+  }
+);
 
 let lastCinematicPhaseKey = null;
 
@@ -2084,136 +2160,159 @@ function playCinematicTransition(targetPhase, roundNum) {
   const subEl = document.getElementById("phaseOverlaySub");
   if (!overlay) return;
 
-  overlay.classList.remove("hidden", "night-cinematic", "day-cinematic");
+  overlay.className = "phase-overlay";
   void overlay.offsetWidth;
 
   if (targetPhase === "night") {
-    overlay.classList.add("night-cinematic");
-    iconEl.textContent = "🌙🏜️";
-    titleEl.textContent = "خيّم ليل الصحراء... (جولة " + roundNum + ")";
-    subEl.textContent = "تهب رياح الظلام... أعد ترتيب جنودك في صمتٍ وخفاء!";
-    playDesertNightAtmosphere();
+    const sc = pickRandomMsg(NIGHT_SCENARIOS);
+    overlay.classList.add(sc.css);
+    iconEl.textContent = sc.icon;
+    titleEl.textContent = sc.title + " (جولة " + roundNum + ")";
+    subEl.textContent = sc.sub;
+    requestAnimationFrame(() => playWeatherSound(sc.soundType));
   } else if (targetPhase === "day") {
-    overlay.classList.add("day-cinematic");
-    iconEl.textContent = "☀️⚔️";
-    titleEl.textContent = "أشرقت الشمس على أرض المعركة!";
-    subEl.textContent = "تزحف الجيوش وتُقرع الطبول... حانت ساعة الهجوم!";
-    playSunriseArmyAndHorn();
+    const sc = pickRandomMsg(DAY_SCENARIOS);
+    overlay.classList.add(sc.css);
+    iconEl.textContent = sc.icon;
+    titleEl.textContent = sc.title;
+    subEl.textContent = sc.sub;
+    requestAnimationFrame(() => playWeatherSound(sc.soundType));
   }
 
-  setTimeout(() => overlay.classList.add("hidden"), 3850);
+  setTimeout(() => overlay.classList.add("hidden"), 4050);
 }
 
-function playDesertNightAtmosphere() {
+function playWeatherSound(type) {
   if (!soundEnabled) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    const bufferSize = ctx.sampleRate * 3.5;
-    const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-    const data = noiseBuffer.getChannelData(0);
-    let lastOut = 0.0;
-    for (let i = 0; i < bufferSize; i++) {
-      const white = Math.random() * 2 - 1;
-      data[i] = (lastOut + (0.04 * white)) / 1.04;
-      lastOut = data[i];
-      data[i] *= 2.5;
+    if (type === "rain") {
+      // صوت مطر + هدير رعد بعيد
+      if (cachedNoiseBuffer) {
+        const n = ctx.createBufferSource();
+        n.buffer = cachedNoiseBuffer;
+        const f = ctx.createBiquadFilter();
+        f.type = "bandpass";
+        f.frequency.value = 900;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.01, now);
+        g.gain.linearRampToValueAtTime(0.18, now + 0.6);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 3.7);
+        n.connect(f); f.connect(g); g.connect(ctx.destination);
+        n.start(now);
+      }
+      // رعد عميق
+      const thunder = ctx.createOscillator();
+      const tg = ctx.createGain();
+      thunder.type = "sine";
+      thunder.frequency.setValueAtTime(75, now + 0.8);
+      thunder.frequency.exponentialRampToValueAtTime(28, now + 2.4);
+      tg.gain.setValueAtTime(0.01, now + 0.8);
+      tg.gain.linearRampToValueAtTime(0.28, now + 1.1);
+      tg.gain.exponentialRampToValueAtTime(0.001, now + 2.5);
+      thunder.connect(tg); tg.connect(ctx.destination);
+      thunder.start(now + 0.8); thunder.stop(now + 2.6);
+
+    } else if (type === "frost") {
+      // صفير رياح جليدية + نغمات كريستالية
+      if (cachedNoiseBuffer) {
+        const n = ctx.createBufferSource();
+        n.buffer = cachedNoiseBuffer;
+        const f = ctx.createBiquadFilter();
+        f.type = "bandpass";
+        f.Q.value = 6;
+        f.frequency.setValueAtTime(550, now);
+        f.frequency.linearRampToValueAtTime(850, now + 1.8);
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.01, now);
+        g.gain.linearRampToValueAtTime(0.16, now + 0.8);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 3.6);
+        n.connect(f); f.connect(g); g.connect(ctx.destination);
+        n.start(now);
+      }
+      new Array(587.33, 659.25, 880).forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(0.001, now + 0.5 + i * 0.7);
+        g.gain.linearRampToValueAtTime(0.08, now + 0.65 + i * 0.7);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.4 + i * 0.7);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now + 0.5 + i * 0.7); osc.stop(now + 1.5 + i * 0.7);
+      });
+
+    } else if (type === "cloudy" || type === "dark") {
+      // عود ليلي هادئ أو ناي صحراوي
+      const notes = type === "cloudy"
+        ? new Array(196, 233.08, 261.63, 196)
+        : new Array(293.66, 311.13, 369.99, 293.66);
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = type === "cloudy" ? "sine" : "triangle";
+        osc.frequency.value = freq;
+        g.gain.setValueAtTime(0.001, now + 0.3 + i * 0.85);
+        g.gain.linearRampToValueAtTime(0.13, now + 0.45 + i * 0.85);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.1 + i * 0.85);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now + 0.3 + i * 0.85); osc.stop(now + 1.15 + i * 0.85);
+      });
+
+    } else if (type === "sunrise" || type === "overcast") {
+      // طبول الزحف + نفير البوق الملكي
+      new Array(0.0, 0.55, 1.1, 1.65).forEach((t, idx) => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(idx % 2 === 0 ? 105 : 80, now + t);
+        osc.frequency.exponentialRampToValueAtTime(34, now + t + 0.35);
+        g.gain.setValueAtTime(0.30, now + t);
+        g.gain.exponentialRampToValueAtTime(0.001, now + t + 0.4);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now + t); osc.stop(now + t + 0.42);
+      });
+      const hornFreqs = type === "sunrise" ? new Array(130.81, 196.00) : new Array(110.00, 164.81);
+      hornFreqs.forEach((f, idx) => {
+        const st = idx === 0 ? 0.8 : 1.8;
+        const dur = idx === 0 ? 1.1 : 2.0;
+        const osc = ctx.createOscillator();
+        const flt = ctx.createBiquadFilter();
+        const g = ctx.createGain();
+        osc.type = "sawtooth"; osc.frequency.value = f;
+        flt.type = "lowpass"; flt.frequency.setValueAtTime(240, now + st); flt.frequency.linearRampToValueAtTime(820, now + st + 0.6);
+        g.gain.setValueAtTime(0.001, now + st); g.gain.linearRampToValueAtTime(0.22, now + st + 0.3); g.gain.exponentialRampToValueAtTime(0.001, now + st + dur);
+        osc.connect(flt); flt.connect(g); g.connect(ctx.destination);
+        osc.start(now + st); osc.stop(now + st + dur);
+      });
+
+    } else if (type === "sandstorm" || type === "scorching") {
+      // عاصفة رملية + طبول حرب سريعة وصليل سيوف
+      if (cachedNoiseBuffer) {
+        const n = ctx.createBufferSource();
+        n.buffer = cachedNoiseBuffer;
+        const f = ctx.createBiquadFilter();
+        f.type = "lowpass"; f.frequency.value = 500;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.02, now); g.gain.linearRampToValueAtTime(0.20, now + 0.9); g.gain.exponentialRampToValueAtTime(0.001, now + 3.6);
+        n.connect(f); f.connect(g); g.connect(ctx.destination);
+        n.start(now);
+      }
+      new Array(0.2, 0.5, 0.8, 1.3, 1.6, 1.9).forEach(t => {
+        const osc = ctx.createOscillator();
+        const g = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(140, now + t);
+        osc.frequency.exponentialRampToValueAtTime(42, now + t + 0.25);
+        g.gain.setValueAtTime(0.28, now + t);
+        g.gain.exponentialRampToValueAtTime(0.001, now + t + 0.28);
+        osc.connect(g); g.connect(ctx.destination);
+        osc.start(now + t); osc.stop(now + t + 0.3);
+      });
     }
-
-    const noise = ctx.createBufferSource();
-    noise.buffer = noiseBuffer;
-
-    const filter = ctx.createBiquadFilter();
-    filter.type = "lowpass";
-    filter.frequency.setValueAtTime(220, now);
-    filter.frequency.linearRampToValueAtTime(420, now + 1.5);
-    filter.frequency.linearRampToValueAtTime(180, now + 3.4);
-
-    const windGain = ctx.createGain();
-    windGain.gain.setValueAtTime(0.001, now);
-    windGain.gain.linearRampToValueAtTime(0.22, now + 0.8);
-    windGain.gain.exponentialRampToValueAtTime(0.001, now + 3.4);
-
-    noise.connect(filter);
-    filter.connect(windGain);
-    windGain.connect(ctx.destination);
-    noise.start(now);
-
-    const mysticNotes = new Array(
-      { freq: 293.66, start: 0.3, dur: 1.0 },
-      { freq: 311.13, start: 1.1, dur: 0.9 },
-      { freq: 369.99, start: 1.8, dur: 1.0 },
-      { freq: 293.66, start: 2.5, dur: 1.0 }
-    );
-
-    mysticNotes.forEach(n => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.setValueAtTime(n.freq, now + n.start);
-      g.gain.setValueAtTime(0.001, now + n.start);
-      g.gain.linearRampToValueAtTime(0.09, now + n.start + 0.2);
-      g.gain.exponentialRampToValueAtTime(0.001, now + n.start + n.dur);
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start(now + n.start);
-      osc.stop(now + n.start + n.dur);
-    });
-  } catch (e) {}
-}
-
-function playSunriseArmyAndHorn() {
-  if (!soundEnabled) return;
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-    const now = ctx.currentTime;
-
-    const drumTimes = new Array(0.0, 0.55, 1.1, 1.65);
-    drumTimes.forEach((t, idx) => {
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = "sine";
-      osc.frequency.setValueAtTime(idx % 2 === 0 ? 110 : 85, now + t);
-      osc.frequency.exponentialRampToValueAtTime(36, now + t + 0.38);
-
-      g.gain.setValueAtTime(0.32, now + t);
-      g.gain.exponentialRampToValueAtTime(0.001, now + t + 0.42);
-      osc.connect(g);
-      g.connect(ctx.destination);
-      osc.start(now + t);
-      osc.stop(now + t + 0.45);
-    });
-
-    const hornNotes = new Array(
-      { freq: 146.83, start: 0.7, dur: 1.1 },
-      { freq: 220.00, start: 1.6, dur: 2.0 }
-    );
-    hornNotes.forEach(h => {
-      const osc = ctx.createOscillator();
-      const hornFilter = ctx.createBiquadFilter();
-      const hornGain = ctx.createGain();
-
-      osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(h.freq, now + h.start);
-
-      hornFilter.type = "lowpass";
-      hornFilter.frequency.setValueAtTime(280, now + h.start);
-      hornFilter.frequency.linearRampToValueAtTime(950, now + h.start + 0.6);
-
-      hornGain.gain.setValueAtTime(0.001, now + h.start);
-      hornGain.gain.linearRampToValueAtTime(0.24, now + h.start + 0.3);
-      hornGain.gain.exponentialRampToValueAtTime(0.001, now + h.start + h.dur);
-
-      osc.connect(hornFilter);
-      hornFilter.connect(hornGain);
-      hornGain.connect(ctx.destination);
-
-      osc.start(now + h.start);
-      osc.stop(now + h.start + h.dur);
-    });
   } catch (e) {}
 }
 
