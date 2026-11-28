@@ -1112,6 +1112,7 @@ async function executeAttack(attackerIdx, targetRole, targetIdx) {
 
   selectedSlot = null;
   playTone(180, "sawtooth", 0.25);
+    setTimeout(() => triggerHitAnimationOnCard("oppGrid", targetIdx, attacker.dmg), 80);
   isProcessingAction = false;
 }
 
