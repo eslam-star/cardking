@@ -1045,6 +1045,9 @@ function handlePhaseAndTimer() {
   const isNight = publicData.phase === "night";
   const isSudden = publicData.phase === "sudden_death";
   document.body.className = isNight ? "night-theme" : "day-theme";
+  if (isNight || publicData.phase === "day") {
+  playCinematicTransition(publicData.phase, publicData.round);
+}
 
   const nightCtrl = document.getElementById("nightControls");
   const dayCtrl = document.getElementById("dayControls");
@@ -1069,7 +1072,7 @@ function handlePhaseAndTimer() {
     spyBtn.textContent = myLocked ? "⏳ تم التأكيد... بانتظار البقية" : "⚡ تأكيد الاختيار القاتل";
     document.getElementById("turnBanner").textContent = myLocked
       ? "تم تثبيت هدفك! في انتظار تأكيد باقي اللاعبين..."
-      : "⚡ الجولة الحاسمة: اختر كارتاً من الخصم لتدميره فوراً";
+      : "⚡ الجولة الحاسمة: اختر كرتاً من الخصم لتدميره فوراً";
     return;
   }
 
@@ -1107,8 +1110,16 @@ function handlePhaseAndTimer() {
 
     clearInterval(nightTimerInterval);
     nightTimerInterval = setInterval(() => {
-      const left = Math.max(0, Math.ceil((publicData.nightEndTime - Date.now()) / 1000));
-      document.getElementById("timerDisplay").textContent = left + "s";
+           const left = Math.max(0, Math.ceil((publicData.nightEndTime - Date.now()) / 1000));
+      const timerEl = document.getElementById("timerDisplay");
+      timerEl.textContent = left + "s";
+      if (left <= 10 && left > 0) {
+        timerEl.classList.add("urgent-pulse");
+        playTone(880, "sine", 0.05);
+      } else {
+        timerEl.classList.remove("urgent-pulse");
+      }
+
       if (left <= 0) {
         clearInterval(nightTimerInterval);
         if (myRole === "p1" && publicData.phase === "night") switchToDayPhase();
@@ -1329,7 +1340,12 @@ async function swapMyCards(idx1, idx2) {
     myPrivateCards = updatedDeck;
     publicData.slots[myRole] = updatedPublicSlots;
     publicData.nightMoved[myRole] = Array.from(newMovedSet);
-    playTone(420, "triangle", 0.12);
+    playCardSlideSound();
+    setTimeout(() => {
+      const grid = document.getElementById("myGrid");
+      if (grid && grid.children[idx1]) grid.children[idx1].classList.add("swap-anim");
+      if (grid && grid.children[idx2]) grid.children[idx2].classList.add("swap-anim");
+    }, 50);
     isProcessingAction = false;
     syncSoloState();
     return;
@@ -1338,7 +1354,12 @@ async function swapMyCards(idx1, idx2) {
   await db.ref("rooms/" + roomCode + "/private/" + myRole).set(updatedDeck);
   await db.ref("rooms/" + roomCode + "/public/slots/" + myRole).set(updatedPublicSlots);
   await db.ref("rooms/" + roomCode + "/public/nightMoved/" + myRole).set(Array.from(newMovedSet));
-  playTone(420, "triangle", 0.12);
+  playCardSlideSound();
+  setTimeout(() => {
+    const grid = document.getElementById("myGrid");
+    if (grid && grid.children[idx1]) grid.children[idx1].classList.add("swap-anim");
+    if (grid && grid.children[idx2]) grid.children[idx2].classList.add("swap-anim");
+  }, 50);
   isProcessingAction = false;
 }
 
@@ -2036,4 +2057,52 @@ window.addEventListener("beforeunload", () => {
   if (roomCode && myRole && !isSoloBotMode && !hasSurrenderedThisMatch) {
     saveActiveSession(roomCode, myRole);
   }
-});
+});let lastCinematicPhaseKey = null;
+
+function playCinematicTransition(targetPhase, roundNum) {
+  const key = targetPhase + "_" + roundNum;
+  if (lastCinematicPhaseKey === key) return;
+  lastCinematicPhaseKey = key;
+
+  const overlay = document.getElementById("phaseTransitionOverlay");
+  const iconEl = document.getElementById("phaseOverlayIcon");
+  const titleEl = document.getElementById("phaseOverlayTitle");
+  const subEl = document.getElementById("phaseOverlaySub");
+  if (!overlay) return;
+
+  overlay.classList.remove("hidden", "night-cinematic", "day-cinematic");
+  void overlay.offsetWidth;
+
+  if (targetPhase === "night") {
+    overlay.classList.add("night-cinematic");
+    iconEl.textContent = "🌙✨";
+    titleEl.textContent = "حلّ الظلام... (جولة " + roundNum + ")";
+    subEl.textContent = "أعد ترتيب صفوفك في الخفاء لخداع خصمك!";
+    playNightMysticSound();
+  } else if (targetPhase === "day") {
+    overlay.classList.add("day-cinematic");
+    iconEl.textContent = "☀️⚔️";
+    titleEl.textContent = "أشرقت الشمس... بدأت المعركة!";
+    subEl.textContent = "ساعة الصفر! وجّه ضرباتك نحو عرش العدو";
+    playWarHornSound();
+  }
+
+  setTimeout(() => overlay.classList.add("hidden"), 1850);
+}
+
+function playNightMysticSound() {
+  playTone(220, "sine", 0.5);
+  setTimeout(() => playTone(261.63, "sine", 0.6), 220);
+  setTimeout(() => playTone(196, "triangle", 0.8), 480);
+}
+
+function playWarHornSound() {
+  playTone(293.66, "sawtooth", 0.25);
+  setTimeout(() => playTone(369.99, "sawtooth", 0.25), 180);
+  setTimeout(() => playTone(440, "sawtooth", 0.55), 360);
+}
+
+function playCardSlideSound() {
+  playTone(520, "triangle", 0.08);
+  setTimeout(() => playTone(680, "sine", 0.1), 60);
+}
