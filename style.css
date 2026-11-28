@@ -520,3 +520,25 @@ input {
   z-index: 50;
   animation: floatDamage 0.85s ease-out forwards;
 }
+.connection-toast {
+  position: fixed;
+  top: 52px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(153, 27, 27, 0.95);
+  border: 1px solid #f87171;
+  color: #fff;
+  font-size: 12.5px;
+  font-weight: bold;
+  padding: 6px 14px;
+  border-radius: 16px;
+  z-index: 850;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.6);
+}
+.connection-toast.online-back {
+  background: rgba(22, 101, 52, 0.95);
+  border-color: #4ade80;
+}
+.connection-toast.hidden { display: none; }
+.dot.offline { background: #ef4444 !important; box-shadow: 0 0 6px #ef4444; }
