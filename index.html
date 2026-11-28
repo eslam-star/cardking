@@ -6,12 +6,12 @@
   <meta name="theme-color" content="#0f172a" />
   <title>Card War - حرب الملوك</title>
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=3" />
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
 </head>
-  <body class="night-theme">
+<body class="night-theme">
   <div class="floating-top-controls">
     <button id="btnToggleTopMenu" class="menu-arrow-btn" title="خيارات">▾</button>
     <div id="topDropdownMenu" class="top-dropdown-items hidden">
@@ -55,7 +55,6 @@
         <button id="btnEditProfile" class="btn-small">تعديل ✏️</button>
       </div>
 
-      <!-- قسم السمعة والوصف -->
       <div class="reputation-box">
         <div class="rep-header">
           <span>السمعة: <strong id="profRepTitle" class="rep-badge">بطل مغوار</strong></span>
@@ -70,16 +69,22 @@
         <span>🏳️ انسحاب: <b id="profSurrenders">0</b></span>
         <span>📊 النسبة: <b id="profWinRate">0%</b></span>
       </div>
+
+      <!-- قسم الأوسمة والإنجازات -->
+      <div class="achievements-strip" id="homeAchievementsStrip"></div>
+
       <button id="btnResetProfile" class="btn-reset-link">🔄 إعادة تهيئة الملف الشخصي</button>
     </div>
 
-    <!-- صندوق النصائح المتغير -->
     <div id="tipsBanner" class="tips-banner" title="اضغط لتغيير النصيحة">
       <span class="tip-badge">📜 حكمة الحرب</span>
       <p id="dynamicTipText">تتغير رتبتك تلقائياً حسب نسبة فوزك من الملك المجنون وحتى ملك الممالك السبع!</p>
     </div>
 
     <div class="menu-card">
+      <button id="btnPlaySoloBot" class="btn bot-btn">🤖 تحدي ملك الظل (لعب فردي ضد AI)</button>
+      <div class="divider">أو العب أونلاين مع أصدقائك</div>
+
       <div class="room-settings-box">
         <label>عدد اللاعبين:</label>
         <select id="selectMaxPlayers" class="select-input">
@@ -122,6 +127,9 @@
 
   <!-- ساحة المعركة -->
   <section id="screen-game" class="screen">
+    <!-- فقاعة رسائل الاستفزاز الواردة من الخصم -->
+    <div id="incomingEmoteBubble" class="emote-bubble hidden"></div>
+
     <div class="top-bar">
       <div class="player-info clickable-player" id="btnViewOppProfile" title="اضغط لعرض ملف الخصم">
         <span id="gameOppStatus" class="dot online"></span>
@@ -153,6 +161,13 @@
       <div id="dayControls" class="controls-row hidden">
         <button id="btnUseSpy" class="btn spy-btn">🕵️ الجاسوس</button>
       </div>
+      <!-- شريط رسائل الاستفزاز السريعة -->
+      <div class="emotes-bar">
+        <button class="emote-btn" data-emote="احمِ ملكك! 👑">👑</button>
+        <button class="emote-btn" data-emote="فخ ذكي! 😈">😈</button>
+        <button class="emote-btn" data-emote="سأسحق عرشك! 🔥">🔥</button>
+        <button class="emote-btn" data-emote="معركة رائعة ⚔️">⚔️</button>
+      </div>
     </div>
 
     <div class="board-section my-board">
@@ -161,14 +176,13 @@
     </div>
   </section>
 
-  <!-- شاشة نهاية المباراة التفاعلية -->
+  <!-- شاشة نهاية المباراة -->
   <section id="screen-gameover" class="screen">
     <div class="result-card">
       <div id="resultIcon" class="result-icon">🏆</div>
       <h2 id="resultTitle">انتهت المباراة</h2>
       <p id="resultReason">...</p>
 
-      <!-- حالة اللاعبين المباشرة ورسائل التحدي -->
       <div id="rematchStatusPanel" class="rematch-panel">
         <div id="rematchPlayersStatusList" class="rematch-players-list"></div>
         <p id="rematchDynamicMessage" class="dynamic-challenge-msg"></p>
@@ -179,7 +193,7 @@
     </div>
   </section>
 
-  <!-- شاشة الاستسلام المستقلة -->
+  <!-- شاشة الاستسلام -->
   <section id="screen-surrender" class="screen">
     <div class="result-card">
       <div class="result-icon">🏳️</div>
@@ -189,7 +203,7 @@
     </div>
   </section>
 
-  <!-- نافذة عرض الملف الشخصي لأي لاعب داخل المباراة -->
+  <!-- نافذة عرض الملف الشخصي والأوسمة -->
   <div id="inspectProfileModal" class="modal-overlay hidden">
     <div class="modal-box">
       <h3 id="inspectName">اسم القائد</h3>
@@ -198,17 +212,24 @@
         <div>السمعة: <strong id="inspectRepTitle" class="rep-badge">بطل مغوار</strong></div>
         <p id="inspectRepDesc" class="rep-desc">...</p>
       </div>
-      <div class="profile-stats-row" style="justify-content:space-around; margin:12px 0;">
+      <div class="profile-stats-row" style="justify-content:space-around; margin:10px 0;">
         <span>⚔️ حروب: <b id="inspectWars">0</b></span>
         <span>🏆 فوز: <b id="inspectWins">0</b></span>
         <span>💀 هزيمة: <b id="inspectLosses">0</b></span>
         <span>🏳️ انسحاب: <b id="inspectSurrenders">0</b></span>
       </div>
+      <div id="inspectAchievementsList" class="achievements-strip" style="margin-bottom:10px;"></div>
       <button id="btnCloseInspectModal" class="btn secondary">إغلاق</button>
     </div>
   </div>
 
-  <!-- نافذة تأكيد إعادة تهيئة الملف الشخصي -->
+  <!-- إشعار فتح وسام جديد -->
+  <div id="achievementToast" class="achievement-toast hidden">
+    <span>🏅 وسام جديد!</span>
+    <strong id="toastAchName">قناص الملوك</strong>
+  </div>
+
+  <!-- نافذة تأكيد إعادة التهيئة -->
   <div id="resetModal" class="modal-overlay hidden">
     <div class="modal-box">
       <h3>⚠️ إعادة تهيئة الملف الشخصي</h3>
@@ -220,7 +241,6 @@
     </div>
   </div>
 
-  <!-- نافذة تأكيد الاستسلام -->
   <div id="surrenderModal" class="modal-overlay hidden">
     <div class="modal-box">
       <h3>🏳️ رفع الراية البيضاء</h3>
@@ -232,6 +252,6 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>
