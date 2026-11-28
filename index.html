@@ -51,16 +51,26 @@
         </div>
         <button id="btnEditProfile" class="btn-small">تعديل ✏️</button>
       </div>
+
+      <!-- قسم السمعة والوصف -->
+      <div class="reputation-box">
+        <div class="rep-header">
+          <span>السمعة: <strong id="profRepTitle" class="rep-badge">بطل مغوار</strong></span>
+        </div>
+        <p id="profRepDesc" class="rep-desc">...</p>
+      </div>
+
       <div class="profile-stats-row">
         <span>⚔️ الحروب: <b id="profTotalWars">0</b></span>
-        <span>🏆 انتصارات: <b id="profWins">0</b></span>
-        <span>💀 هزائم: <b id="profLosses">0</b></span>
-        <span>📊 نسبة الفوز: <b id="profWinRate">0%</b></span>
+        <span>🏆 فوز: <b id="profWins">0</b></span>
+        <span>💀 هزيمة: <b id="profLosses">0</b></span>
+        <span>🏳️ انسحاب: <b id="profSurrenders">0</b></span>
+        <span>📊 النسبة: <b id="profWinRate">0%</b></span>
       </div>
       <button id="btnResetProfile" class="btn-reset-link">🔄 إعادة تهيئة الملف الشخصي</button>
     </div>
 
-    <!-- صندوق النصائح وتعليمات اللعب المتغير تلقائياً -->
+    <!-- صندوق النصائح المتغير -->
     <div id="tipsBanner" class="tips-banner" title="اضغط لتغيير النصيحة">
       <span class="tip-badge">📜 حكمة الحرب</span>
       <p id="dynamicTipText">تتغير رتبتك تلقائياً حسب نسبة فوزك من الملك المجنون وحتى ملك الممالك السبع!</p>
@@ -102,7 +112,7 @@
     </div>
     <p id="lobbyModeTag" class="mode-tag">2 لاعبين</p>
     <div id="lobbyPlayersList" class="players-status"></div>
-    <p id="lobbyHint" class="hint-text">شارك الكود مع أصدقائك للانضمام...</p>
+    <p id="lobbyHint" class="hint-text">اضغط على اسم أي لاعب لعرض ملفه الشخصي...</p>
     <button id="btnStartMatch" class="btn primary" disabled>بدء المباراة</button>
     <button id="btnLeaveLobby" class="btn secondary" style="margin-top:8px;">العودة للقائمة الرئيسية</button>
   </section>
@@ -110,9 +120,10 @@
   <!-- ساحة المعركة -->
   <section id="screen-game" class="screen">
     <div class="top-bar">
-      <div class="player-info">
+      <div class="player-info clickable-player" id="btnViewOppProfile" title="اضغط لعرض ملف الخصم">
         <span id="gameOppStatus" class="dot online"></span>
         <span id="activeTargetLabel">الخصم</span>
+        <small style="opacity:0.75;">👤</small>
       </div>
       <div class="round-info">
         <span id="phaseBadge" class="phase-tag">☀️ النهار</span>
@@ -142,23 +153,30 @@
     </div>
 
     <div class="board-section my-board">
-      <div class="my-title-tag" id="myInGameTitle">قائدي</div>
+      <div class="my-title-tag clickable-player" id="myInGameTitle" title="اضغط لعرض ملفك الشخصي">قائدي</div>
       <div id="myGrid" class="cards-grid"></div>
     </div>
   </section>
 
-  <!-- شاشة نهاية المباراة (فوز / خسارة / تعادل) -->
+  <!-- شاشة نهاية المباراة التفاعلية -->
   <section id="screen-gameover" class="screen">
     <div class="result-card">
       <div id="resultIcon" class="result-icon">🏆</div>
       <h2 id="resultTitle">انتهت المباراة</h2>
       <p id="resultReason">...</p>
-      <button id="btnRematch" class="btn primary">لعب مرة أخرى (Rematch)</button>
-      <button id="btnBackHomeFromOver" class="btn secondary" style="margin-top:10px;">العودة للقائمة الرئيسية</button>
+
+      <!-- حالة اللاعبين المباشرة ورسائل التحدي -->
+      <div id="rematchStatusPanel" class="rematch-panel">
+        <div id="rematchPlayersStatusList" class="rematch-players-list"></div>
+        <p id="rematchDynamicMessage" class="dynamic-challenge-msg"></p>
+      </div>
+
+      <button id="btnRematch" class="btn primary">⚔️ قبول التحدي / لعب مرة أخرى</button>
+      <button id="btnBackHomeFromOver" class="btn secondary" style="margin-top:10px;">🚪 رفض والعودة للقائمة الرئيسية</button>
     </div>
   </section>
 
-  <!-- شاشة الاستسلام -->
+  <!-- شاشة الاستسلام المستقلة -->
   <section id="screen-surrender" class="screen">
     <div class="result-card">
       <div class="result-icon">🏳️</div>
@@ -168,15 +186,24 @@
     </div>
   </section>
 
-  <!-- شاشة انتظار الخصم عند إعادة المباراة -->
-  <section id="screen-rematch-wait" class="screen">
-    <div class="result-card">
-      <div class="result-icon">⏳⚔️</div>
-      <h2>جاري انتظار الخصوم...</h2>
-      <p id="rematchQuote" class="epic-quote">لقد استعددت مبكراً، لكن خصمك لا يزال ينظم صفوف جيشه خوفاً من بطشك!</p>
-      <button id="btnCancelRematchHome" class="btn secondary" style="margin-top:16px;">العودة للقائمة الرئيسية</button>
+  <!-- نافذة عرض الملف الشخصي لأي لاعب داخل المباراة -->
+  <div id="inspectProfileModal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h3 id="inspectName">اسم القائد</h3>
+      <div style="margin:6px 0;"><span id="inspectRank" class="rank-pill">الرتبة</span></div>
+      <div class="reputation-box" style="margin:10px 0;">
+        <div>السمعة: <strong id="inspectRepTitle" class="rep-badge">بطل مغوار</strong></div>
+        <p id="inspectRepDesc" class="rep-desc">...</p>
+      </div>
+      <div class="profile-stats-row" style="justify-content:space-around; margin:12px 0;">
+        <span>⚔️ حروب: <b id="inspectWars">0</b></span>
+        <span>🏆 فوز: <b id="inspectWins">0</b></span>
+        <span>💀 هزيمة: <b id="inspectLosses">0</b></span>
+        <span>🏳️ انسحاب: <b id="inspectSurrenders">0</b></span>
+      </div>
+      <button id="btnCloseInspectModal" class="btn secondary">إغلاق</button>
     </div>
-  </section>
+  </div>
 
   <!-- نافذة تأكيد إعادة تهيئة الملف الشخصي -->
   <div id="resetModal" class="modal-overlay hidden">
