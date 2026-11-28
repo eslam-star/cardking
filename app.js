@@ -57,6 +57,39 @@ const ENDGAME_MESSAGES = {
     "دمرت ملك العدو، لكن شعبك الآن بلا ملك يقوده... تعادلٌ دامٍ!"
   )
 };
+const SURRENDER_CONFIRM_QUOTES = new Array(
+  "هل ستفر كالجبان من المعركة وتترك جنودك لمصيرهم؟",
+  "رفع الراية البيضاء سيلطخ اسمك بالعار في جميع الممالك... هل أنت متأكد؟",
+  "التاج لا يليق بالهاربين! هل ستنسحب حقاً من ساحة القتال؟",
+  "خصمك لم يوجه ضربته الأخيرة بعد... هل ستستسلم بهذه السهولة؟"
+);
+
+const SURRENDER_RESULT_STORIES = new Array(
+  "لقد استطعت الهروب خلسة في الليل، لكن تم القضاء على جيشك والاستيلاء على مملكتك... هل ستنتقم؟",
+  "لقد فشلت في الهروب وتم القبض عليك وأنت تحاول الفرار في عربة الماعز!",
+  "خلعت تاجك وتنكرت في ثياب فلاح لتهرب من البوابة الخلفية، بينما احتفل خصمك فوق عرشك!",
+  "ركضت نحو الغابة المظلمة تاركاً خلفك جيشاً بلا قائد... سيخلد التاريخ هذا الانسحاب المخزي!",
+  "نجوت بحياتك بأعجوبة عبر نفق سري، لكن خزائن مملكتك وأرضك أصبحت ملكاً لعدوك!"
+);
+
+const GAME_TIPS = new Array(
+  "تتغير رتبتك تلقائياً حسب نسبة فوزك من الملك المجنون (أقل من 10%) وحتى ملك الممالك السبع (فوق 90%)!",
+  "الجاسوس يمكن استخدامه لمرة واحدة فقط طوال الجيم، ويكشف بطاقة واحدة لجولة واحدة فقط... استخدمه بحكمة!",
+  "الجندي يهاجم الورقة المقابلة له في نفس العمود فقط، بينما الحصان يهاجم الصف الأمامي، والفيل والوزير يهاجمان أي مكان!",
+  "إذا صمد ملكك طوال الجولة (5 هجمات لكل طرف) دون أن يموت، يستعيد +100 نقطة صحة تلقائياً!",
+  "في مرحلة الليل يمكنك تبديل أماكن 4 بطاقات كحد أقصى لخداع خصمك بعد انكشاف أوراقك!",
+  "إذا انتهت الجولات الخمس دون سقوط أي ملك، تبدأ الجولة الحاسمة حيث يختار الجميع ورقة لتدميرها بضربة واحدة!"
+);
+
+let tipIndex = 0;
+function rotateGameTip() {
+  const tipEl = document.getElementById("dynamicTipText");
+  if (!tipEl) return;
+  tipIndex = (tipIndex + 1) % GAME_TIPS.length;
+  tipEl.textContent = GAME_TIPS[tipIndex];
+}
+setInterval(rotateGameTip, 6000);
+
 
 function pickRandomMsg(list) {
   return list[Math.floor(Math.random() * list.length)];
@@ -102,18 +135,24 @@ function renderProfileBanner() {
   const rate = total === 0 ? 0 : Math.round((playerProfile.wins / total) * 100);
   document.getElementById("profNameDisplay").textContent = playerProfile.name;
   document.getElementById("profRankDisplay").textContent = getGotRank(playerProfile);
+  document.getElementById("profTotalWars").textContent = total;
   document.getElementById("profWins").textContent = playerProfile.wins;
   document.getElementById("profLosses").textContent = playerProfile.losses;
-  document.getElementById("profDraws").textContent = playerProfile.draws;
   document.getElementById("profWinRate").textContent = rate + "%";
 }
 
 function showScreen(name) {
-  ["profile-setup", "home", "lobby", "game", "gameover", "rematch-wait"].forEach(s => {
+  ["profile-setup", "home", "lobby", "game", "gameover", "surrender", "rematch-wait"].forEach(s => {
     const el = document.getElementById("screen-" + s);
     if (el) el.classList.remove("active");
   });
   document.getElementById("screen-" + name).classList.add("active");
+
+  const flagBtn = document.getElementById("btnSurrenderFlag");
+  if (flagBtn) {
+    if (name === "game") flagBtn.classList.remove("hidden");
+    else flagBtn.classList.add("hidden");
+  }
 }
 
 loadProfile();
@@ -553,7 +592,7 @@ function renderOpponentsTabs() {
     tabsEl.classList.add("hidden");
     viewedOppRole = myRole === "p1" ? "p2" : "p1";
     const oppInfo = metaData?.players?.[viewedOppRole];
-    document.getElementById("activeTargetLabel").textContent = oppInfo ? oppInfo.name : "الخصم";
+document.getElementById("activeTargetLabel").textContent = oppInfo ? (oppInfo.rank + " " + oppInfo.name) : "الخصم";
     return;
   }
 
@@ -754,6 +793,8 @@ function renderGameBoard() {
   const oppGrid = document.getElementById("oppGrid");
   myGrid.innerHTML = "";
   oppGrid.innerHTML = "";
+  const myTitleEl = document.getElementById("myInGameTitle");
+  if (myTitleEl && playerProfile) myTitleEl.textContent = getGotRank(playerProfile) + " " + playerProfile.name;
 
   const oppPublicSlots = (publicData.slots && publicData.slots[viewedOppRole]) ? publicData.slots[viewedOppRole] : new Array();
   const isNight = publicData.phase === "night";
@@ -1221,3 +1262,47 @@ async function resetRoomForNewMatch() {
   });
   await db.ref("rooms/" + roomCode + "/meta/players").update(playerResetUpdates);
 }
+document.getElementById("tipsBanner").onclick = rotateGameTip;
+document.getElementById("btnBackHomeFromSurrender").onclick = () => location.reload();
+
+document.getElementById("btnSurrenderFlag").onclick = function() {
+  document.getElementById("surrenderConfirmMsg").textContent = pickRandomMsg(SURRENDER_CONFIRM_QUOTES);
+  document.getElementById("surrenderModal").classList.remove("hidden");
+};
+
+document.getElementById("btnCancelSurrender").onclick = function() {
+  document.getElementById("surrenderModal").classList.add("hidden");
+};
+
+document.getElementById("btnConfirmSurrender").onclick = async function() {
+  document.getElementById("surrenderModal").classList.add("hidden");
+  clearInterval(nightTimerInterval);
+
+  if (!matchStatRecorded && playerProfile) {
+    matchStatRecorded = true;
+    playerProfile.losses += 1;
+    saveProfileData();
+  }
+
+  document.getElementById("surrenderStoryText").textContent = pickRandomMsg(SURRENDER_RESULT_STORIES);
+  showScreen("surrender");
+
+  if (roomCode && myRole && publicData && !publicData.winner) {
+    await db.ref("rooms/" + roomCode + "/public").transaction(currentPub => {
+      if (!currentPub || currentPub.winner) return;
+      if (!currentPub.eliminated) currentPub.eliminated = {};
+      currentPub.eliminated[myRole] = true;
+      if (currentPub.attacksLeft) currentPub.attacksLeft[myRole] = 0;
+
+      const winCheck = evaluateWinnerAfterElimination(currentPub);
+      if (winCheck) {
+        currentPub.winner = winCheck.winner;
+        currentPub.winReason = winCheck.reason;
+      } else if (currentPub.turn === myRole) {
+        currentPub.turn = getNextActiveRole(myRole);
+      }
+      currentPub.lastEventMsg = playerProfile.name + " رفع الراية البيضاء واستسلم!";
+      return currentPub;
+    });
+  }
+};
