@@ -12,9 +12,12 @@
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
 </head>
 <body class="night-theme">
-  <button id="soundToggle" class="sound-btn">🔊</button>
+  <div class="floating-top-controls">
+    <button id="soundToggle" class="sound-btn" title="الصوت">🔊</button>
+    <button id="btnSurrenderFlag" class="surrender-btn hidden" title="استسلام">🏳️</button>
+  </div>
 
-  <!-- شاشة إعداد الملف الشخصي لأول مرة أو عند التعديل -->
+  <!-- شاشة إعداد الملف الشخصي -->
   <section id="screen-profile-setup" class="screen">
     <div class="logo-box">
       <div class="logo-icon">👑⚔️</div>
@@ -49,16 +52,18 @@
         <button id="btnEditProfile" class="btn-small">تعديل ✏️</button>
       </div>
       <div class="profile-stats-row">
-        <span>🏆 فوز: <b id="profWins">0</b></span>
-        <span>💀 خسارة: <b id="profLosses">0</b></span>
-        <span>🤝 تعادل: <b id="profDraws">0</b></span>
-        <span>📊 النسبة: <b id="profWinRate">0%</b></span>
+        <span>⚔️ الحروب: <b id="profTotalWars">0</b></span>
+        <span>🏆 انتصارات: <b id="profWins">0</b></span>
+        <span>💀 هزائم: <b id="profLosses">0</b></span>
+        <span>📊 نسبة الفوز: <b id="profWinRate">0%</b></span>
       </div>
       <button id="btnResetProfile" class="btn-reset-link">🔄 إعادة تهيئة الملف الشخصي</button>
     </div>
 
-    <div class="logo-box compact">
-      <h1>Card War</h1>
+    <!-- صندوق النصائح وتعليمات اللعب المتغير تلقائياً -->
+    <div id="tipsBanner" class="tips-banner" title="اضغط لتغيير النصيحة">
+      <span class="tip-badge">📜 حكمة الحرب</span>
+      <p id="dynamicTipText">تتغير رتبتك تلقائياً حسب نسبة فوزك من الملك المجنون وحتى ملك الممالك السبع!</p>
     </div>
 
     <div class="menu-card">
@@ -118,7 +123,6 @@
       </div>
     </div>
 
-    <!-- شريط اختيار الخصم في حالة 3 أو 4 لاعبين -->
     <div id="opponentsTabs" class="opp-tabs hidden"></div>
 
     <div class="board-section opponent-board">
@@ -138,11 +142,12 @@
     </div>
 
     <div class="board-section my-board">
+      <div class="my-title-tag" id="myInGameTitle">قائدي</div>
       <div id="myGrid" class="cards-grid"></div>
     </div>
   </section>
 
-  <!-- شاشة نهاية المباراة -->
+  <!-- شاشة نهاية المباراة (فوز / خسارة / تعادل) -->
   <section id="screen-gameover" class="screen">
     <div class="result-card">
       <div id="resultIcon" class="result-icon">🏆</div>
@@ -150,6 +155,16 @@
       <p id="resultReason">...</p>
       <button id="btnRematch" class="btn primary">لعب مرة أخرى (Rematch)</button>
       <button id="btnBackHomeFromOver" class="btn secondary" style="margin-top:10px;">العودة للقائمة الرئيسية</button>
+    </div>
+  </section>
+
+  <!-- شاشة الاستسلام -->
+  <section id="screen-surrender" class="screen">
+    <div class="result-card">
+      <div class="result-icon">🏳️</div>
+      <h2>لقد تم الاستسلام</h2>
+      <p id="surrenderStoryText" class="epic-quote">...</p>
+      <button id="btnBackHomeFromSurrender" class="btn primary" style="margin-top:14px;">العودة للقائمة الرئيسية</button>
     </div>
   </section>
 
@@ -171,6 +186,18 @@
       <div class="modal-actions">
         <button id="btnConfirmReset" class="btn danger">نعم، امسح السجل وابدأ من جديد</button>
         <button id="btnCancelReset" class="btn secondary">تراجع</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- نافذة تأكيد الاستسلام -->
+  <div id="surrenderModal" class="modal-overlay hidden">
+    <div class="modal-box">
+      <h3>🏳️ رفع الراية البيضاء</h3>
+      <p id="surrenderConfirmMsg" class="modal-msg"></p>
+      <div class="modal-actions">
+        <button id="btnConfirmSurrender" class="btn danger">نعم، أعلن الاستسلام والهروب</button>
+        <button id="btnCancelSurrender" class="btn secondary">العودة للقتال ⚔️</button>
       </div>
     </div>
   </div>
