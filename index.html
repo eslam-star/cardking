@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0f172a" />
   <title>Card War - حرب الملوك</title>
   <link rel="manifest" href="manifest.json" />
-<link rel="stylesheet" href="style.css?v=8" />
+<link rel="stylesheet" href="style.css?v=9" />
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-app-compat.js"></script>
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-auth-compat.js"></script>
   <script src="//cdn.jsdelivr.net/npm/firebase@10.12.2/firebase-database-compat.js"></script>
@@ -263,6 +263,16 @@
   <!-- شريط تنبيه اتصال الحمام الزاجل -->
   <div id="pigeonStatusBanner" class="connection-toast hidden"></div>
 
+    <!-- نافذة تقرير الاستخبارات لتشكيلة الجيش -->
+  <div id="armyIntelModal" class="modal-overlay hidden">
+    <div id="armyIntelBox" class="modal-box intel-modal-box">
+      <div id="armyIntelBadge" class="intel-badge">⚡ أخبار عاجلة</div>
+      <p id="armyIntelText" class="modal-msg" style="font-size:14.5px; line-height:1.6;"></p>
+      <button id="btnCloseIntelModal" class="btn primary">استلام القيادة ⚔️</button>
+    </div>
+  </div>
+
+  
   <!-- نافذة العودة بعد التحديث أو انتهاء الغرفة في غيابك -->
   <div id="reconnectResultModal" class="modal-overlay hidden">
     <div class="modal-box">
@@ -272,6 +282,6 @@
     </div>
   </div>
 
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
