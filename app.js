@@ -345,10 +345,11 @@ function getValidTargetsForCard(attackerIdx, attackerCard) {
     return backIndices.filter(i => oppSlots[i] && oppSlots[i].alive);
   }
 
-  if (range === "column") {
-    const col = attackerIdx % 4;
-    const oppFrontIdx = col;
-    const oppBackIdx = col + 4;
+   if (range === "column") {
+    const myCol = attackerIdx % 4;
+    const oppCol = 3 - myCol;
+    const oppFrontIdx = oppCol;
+    const oppBackIdx = oppCol + 4;
     if (oppSlots[oppFrontIdx] && oppSlots[oppFrontIdx].alive) return new Array(oppFrontIdx);
     if (oppSlots[oppBackIdx] && oppSlots[oppBackIdx].alive) return new Array(oppBackIdx);
     return new Array();
